@@ -1,10 +1,11 @@
 ---
 - name: Configure common host settings
-  hosts: all
+  hosts: baseline_targets
   become: true
 
   roles:
-    - git_config
+    - role: git_config
+      when: inventory_hostname in groups.get("git_sync_targets", [])
     - common
     - time
     - motd

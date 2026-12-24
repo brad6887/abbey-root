@@ -426,7 +426,7 @@ abbey contributor purge contributor-example --confirm contributor-example
 
 ### `abbey git`
 
-Audit and synchronize Git configuration across managed hosts.
+Audit and synchronize Git configuration across enrolled hosts.
 
 **Usage**
 
@@ -502,7 +502,7 @@ abbey remote connect --name ubuntu-dev01 --user bcooke
 
 ### `abbey ssh`
 
-Audit and synchronize SSH public keys across managed Abbey nodes.
+Audit and synchronize SSH public keys across enrolled SSH trust members.
 
 **Usage**
 
@@ -512,7 +512,7 @@ abbey ssh <command>
 
 **Subcommands**
 
-- `audit` - Report node public-key authorization across managed hosts.
+- `audit` - Report node public-key authorization among SSH trust members.
   - `abbey ssh audit [--limit HOST_OR_GROUP]`
 - `sync` - Synchronize Abbey node public keys through a managed authorized_keys block.
   - `abbey ssh sync [--check] [--limit HOST_OR_GROUP]`

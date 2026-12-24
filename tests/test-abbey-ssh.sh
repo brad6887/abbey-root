@@ -74,6 +74,10 @@ assert_contains "$output" "Targets: edge01" \
   "sync accepts a target limit"
 
 log_output="$(cat "$LOG_FILE")"
+assert_contains "$log_output" "abbey_ssh_targets=ssh_trust_members" \
+  "audit defaults to the trust group"
+output="$("$ROOT_DIR/tools/bin/abbey-ssh" sync --check 2>&1)"
+assert_contains "$output" "Targets: ssh_trust_members" "sync defaults to trust members"
 assert_contains "$log_output" "ssh-audit.yml" \
   "audit invokes the audit playbook"
 assert_contains "$log_output" "ssh-sync.yml" \

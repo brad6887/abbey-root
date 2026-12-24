@@ -1,0 +1,80 @@
+# Glass Onion
+
+Glass Onion is a dedicated household information portal. The HP desktop runs
+headless under the desk in its permanent location. The dashboard, weather,
+calendar, tasks, lab health, plant monitoring, recipes, timers, photo display
+and Clyde, Sonos and Apple Music integrations are planned. No kiosk is configured.
+
+## Equipment and installation
+
+| Component | Installed equipment or software |
+| --- | --- |
+| HP Pavilion Desktop TP01-0xxx | SKU 6YQ62AA#ABA |
+| Processor and graphics | Intel Core i3-8100, four cores at 3.60 GHz, Intel UHD Graphics 630 |
+| Memory and storage | 8 GB RAM, SK hynix BC501 256 GB NVMe |
+| Ubuntu Desktop | 26.04.1 LTS (Resolute Raccoon), installation kernel 7.0.0-56-generic |
+| Desktop stack | GNOME on Wayland, GDM and PipeWire |
+
+The LG 27U41YA-B 27-inch 1080p display and Sonos Ray await wall mounting.
+The rotating monTEK mount, Ray mount and USB extension were ordered.
+A Yealink SP92 USB speakerphone without the Bluetooth dongle is planned.
+
+Ubuntu was installed December 23, 2026. OS and Snap updates, OpenSSH and
+key access from the Mac and Rocky were completed before onboarding.
+An unattended reboot confirmed pre-login Wi-Fi and headless startup.
+On December 24 the inventory and existing power policy were verified from
+Rocky without applying the baseline.
+
+## Management
+
+Use the [inventory](../../ansible/inventory/hosts.yml) for the address and
+administrator and [host metadata](../../ansible/inventory/host_vars/glass-onion/main.yml)
+for the expected hardware address. NetworkManager Wi-Fi on `wlp2s0` is the
+only management path. Confirm the DHCP reservation and proposed
+`glass-onion.home.arpa` registration before relying on either. Check the
+active Wi-Fi MAC if the lab check reports a mismatch.
+
+Use Rocky’s Ansible directory with a verified known-hosts entry.
+
+```sh
+export ANSIBLE_HOST_KEY_CHECKING=True
+ansible glass-onion -m ping
+ansible glass-onion -b -m command -a 'id'
+ansible glass-onion -m setup -a 'filter=ansible_distribution*'
+ansible-playbook playbooks/lab-check.yml --limit glass-onion
+ansible-playbook playbooks/system-sleep.yml --limit glass-onion --check
+```
+
+The [sleep playbook](../../ansible/playbooks/docs/system-sleep.md) reproduces
+`/etc/systemd/sleep.conf.d/90-glass-onion.conf`. It blocks suspend,
+hibernation, hybrid sleep and suspend-then-hibernate independently of display blanking.
+
+## Ubuntu 26.04 privilege escalation
+
+The default sudo-rs 0.2.13-0ubuntu1.3 timed out waiting for the Ansible
+password prompt. Selecting traditional `/usr/bin/sudo.ws` for this host
+resolved the prompt issue. The shared password was rejected separately.
+The [host Vault override](../../ansible/README.md#host-credential-overrides)
+worked without changing global alternatives or shared credentials.
+
+Core 2.16.16 passed ping, distribution facts and privileged execution with
+Python 3.14.4. Managed Python 3.14 is outside that controller’s supported
+range. Validate a supported pinned controller before wider adoption.
+
+## Integration limits
+
+- The portal is outside `baseline_targets`, `git_sync_targets` and
+  `ssh_trust_members`. Inventory visibility and manual controller access
+  remain available. Follow the [enrollment guide](../../ansible/README.md#infrastructure-enrollment)
+  before changing any membership. Desktop baseline review is pending.
+  The site play includes DNS. Its NetworkManager path can reactivate the
+  default connection and restart resolved. Arrange console recovery first.
+- Review common packages, admin Bash changes, Git settings, timezone and
+  chrony management before applying. Chrony was active at onboarding.
+  MOTD and issue manage text login files, separate from GDM.
+- Leave monthly patch membership disabled until controller, APT, health
+  gates and unattended reboot recovery are validated. Review Snap maintenance
+  separately. The legacy update play excludes portals.
+- Use the lab check for host health. Docker and AI checks are unnecessary.
+  Define ongoing monitoring and backup of any future local state before use.
+  Proxmox VM backups do not cover this physical machine.

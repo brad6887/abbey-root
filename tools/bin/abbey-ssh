@@ -27,8 +27,11 @@ Usage:
 
 Commands:
   audit    Report which Abbey node keys are authorized on each node
-  sync     Synchronize all Abbey node public keys to managed nodes
+  sync     Synchronize trust members’ public keys to enrolled destinations
   help     Show this help
+
+Default enrollment: ssh_trust_members
+Limits must select only enrolled hosts.
 
 Options:
   --check              Preview synchronization changes
@@ -94,12 +97,14 @@ run_playbook() {
 }
 
 ssh_audit() {
-  local target="all"
+  local target="ssh_trust_members"
 
   while (($#)); do
     case "$1" in
       --limit)
         (($# >= 2)) || fail "--limit requires a value"
+        [[ "$2" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] ||
+          fail "--limit requires one inventory host or group name"
         target="$2"
         shift 2
         ;;
@@ -129,7 +134,7 @@ ssh_audit() {
 }
 
 ssh_sync() {
-  local target="all"
+  local target="ssh_trust_members"
   local check_mode=false
   local -a playbook_args=()
 
@@ -141,6 +146,8 @@ ssh_sync() {
         ;;
       --limit)
         (($# >= 2)) || fail "--limit requires a value"
+        [[ "$2" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] ||
+          fail "--limit requires one inventory host or group name"
         target="$2"
         shift 2
         ;;

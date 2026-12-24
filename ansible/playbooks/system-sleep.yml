@@ -1,0 +1,33 @@
+---
+- name: Keep opted-in systems available independently of display power
+  hosts: all
+  gather_facts: false
+  become: true
+
+  tasks:
+    - name: Disable system sleep on always-on hosts
+      when: disable_system_sleep | default(false) | bool
+      block:
+        - name: Ensure the systemd sleep configuration directory exists
+          ansible.builtin.file:
+            path: /etc/systemd/sleep.conf.d
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+
+        - name: Disable suspend and hibernation
+          ansible.builtin.copy:
+            dest: "/etc/systemd/sleep.conf.d/90-{{ inventory_hostname }}.conf"
+            owner: root
+            group: root
+            mode: '0644'
+            content: |
+              # {{ system_sleep_comment | default("Always-on Abbey Root host") }}
+              # Keep the host available independently of display power management.
+
+              [Sleep]
+              AllowSuspend=no
+              AllowHibernation=no
+              AllowHybridSleep=no
+              AllowSuspendThenHibernate=no

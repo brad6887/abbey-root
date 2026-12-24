@@ -75,6 +75,7 @@ domain-specific collections with dedicated discovery workflows.
 - [Abbey Root Hardware Inventory](../reference/HARDWARE.md)
 - [Directory Layout](../reference/DIRECTORY_LAYOUT.md)
 - [External Services](../reference/EXTERNAL_SERVICES.md)
+- [Glass Onion](../reference/GLASS_ONION.md)
 - [Naming](../reference/NAMING.md)
 - [Planning Document Schema](../reference/PLANNING_SCHEMA.md)
 - [Plant Model](../reference/PLANT_MODEL.md)

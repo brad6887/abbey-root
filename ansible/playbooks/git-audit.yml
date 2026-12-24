@@ -1,8 +1,20 @@
 ---
+- import_playbook: tasks/check-enrollment.yml
+  vars:
+    enrollment_group: git_sync_targets
+    requested_target: "{{ abbey_git_targets | default('git_sync_targets') }}"
+
 - name: Audit managed Git configuration
-  hosts: "{{ abbey_git_targets | default('all') }}"
+  hosts: "{{ abbey_git_targets | default('git_sync_targets') }}"
   gather_facts: false
   become: false
+  any_errors_fatal: true
+
+  pre_tasks:
+    - ansible.builtin.import_tasks: tasks/require-enrollment.yml
+      vars:
+        enrollment_group: git_sync_targets
+      tags: always
 
   tasks:
     - name: Read effective global Git settings

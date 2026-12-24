@@ -3,8 +3,8 @@
 # Base operating system configuration
 # ============================================================================
 
-- name: Configure all hosts
-  hosts: all
+- name: Configure enrolled baseline hosts
+  hosts: baseline_targets
   become: true
 
   roles:

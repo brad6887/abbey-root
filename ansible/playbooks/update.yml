@@ -1,6 +1,6 @@
 ---
 - name: Update lab Linux systems
-  hosts: all
+  hosts: all:!portals
   become: true
 
   roles:

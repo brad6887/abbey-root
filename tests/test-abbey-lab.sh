@@ -24,16 +24,23 @@ all:
   hosts:
     present-host:
       ansible_connection: local
-      expected_network_interfaces:
-        - role: primary
-          mac_address: "aa:bb:cc:dd:ee:ff"
     missing-host:
       ansible_connection: local
-      expected_network_interfaces:
-        - role: primary
-          mac_address: "11:22:33:44:55:66"
     undeclared-host:
       ansible_connection: local
+YAML
+
+mkdir -p "$test_root/host_vars/present-host"
+cat > "$test_root/host_vars/present-host/main.yml" <<'YAML'
+expected_network_interfaces:
+  - role: primary
+    mac_address: "aa:bb:cc:dd:ee:ff"
+YAML
+
+cat > "$test_root/host_vars/missing-host.yml" <<'YAML'
+expected_network_interfaces:
+  - role: primary
+    mac_address: "11:22:33:44:55:66"
 YAML
 
 cat > "$test_root/playbook.yml" <<YAML

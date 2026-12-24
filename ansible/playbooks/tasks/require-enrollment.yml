@@ -1,0 +1,12 @@
+---
+# A native Ansible --limit can skip the localhost validation play.
+- name: Require enrolled destinations before any changes
+  ansible.builtin.assert:
+    that: ansible_play_hosts_all | difference(groups.get(enrollment_group, [])) | length == 0
+    fail_msg: "All destinations must belong to {{ enrollment_group }}"
+
+- name: Require a complete set of validated SSH source keys
+  ansible.builtin.assert:
+    that: hostvars[item].abbey_ssh_public_key | default('') | length > 0
+    fail_msg: "Missing validated SSH key for {{ item }}. Use the Abbey destination limit."
+  loop: "{{ groups.get('ssh_trust_members', []) if enrollment_group == 'ssh_trust_members' else [] }}"

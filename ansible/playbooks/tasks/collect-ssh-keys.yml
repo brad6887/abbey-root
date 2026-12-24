@@ -1,0 +1,23 @@
+---
+- name: Collect keys from every SSH trust member
+  hosts: ssh_trust_members
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read node ED25519 public key
+      ansible.builtin.slurp:
+        src: "/home/{{ admin_user }}/.ssh/id_ed25519.pub"
+      register: node_key
+
+    - name: Reject empty, malformed or multiple public keys
+      ansible.builtin.assert:
+        that:
+          - public_key is match('^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-P][A-Za-z0-9+/]{42}( [^\r\n]*)?$')
+        fail_msg: "Expected one ED25519 public key on {{ inventory_hostname }}"
+      vars:
+        public_key: "{{ node_key.content | b64decode | trim }}"
+
+    - name: Record validated public key
+      ansible.builtin.set_fact:
+        abbey_ssh_public_key: "{{ node_key.content | b64decode | trim }}"

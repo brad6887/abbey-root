@@ -468,7 +468,7 @@ commands:
 
   git:
     category: lab
-    description: Audit and synchronize Git configuration across managed hosts.
+    description: Audit and synchronize Git configuration across enrolled hosts.
     usage: abbey git <command>
     hidden: false
     subcommands:
@@ -485,12 +485,12 @@ commands:
 
   ssh:
     category: lab
-    description: Audit and synchronize SSH public keys across managed Abbey nodes.
+    description: Audit and synchronize SSH public keys across enrolled SSH trust members.
     usage: abbey ssh <command>
     hidden: false
     subcommands:
       audit:
-        description: Report node public-key authorization across managed hosts.
+        description: Report node public-key authorization among SSH trust members.
         usage: abbey ssh audit [--limit HOST_OR_GROUP]
       sync:
         description: Synchronize Abbey node public keys through a managed authorized_keys block.

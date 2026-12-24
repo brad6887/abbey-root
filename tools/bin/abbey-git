@@ -26,6 +26,9 @@ Commands:
   sync     Install global Git policy and normalize existing repository checkouts
   help     Show this help
 
+Default enrollment: git_sync_targets
+Limits must select only enrolled hosts.
+
 Options:
   --check              Preview synchronization changes
   --limit TARGET       Restrict operation to a host or inventory group
@@ -77,7 +80,7 @@ run_playbook() {
 run_git_workflow() {
   local command="$1"
   shift
-  local target="all"
+  local target="git_sync_targets"
   local check_mode=false
   local -a playbook_args=()
 
@@ -90,6 +93,8 @@ run_git_workflow() {
         ;;
       --limit)
         (($# >= 2)) || fail "--limit requires a value"
+        [[ "$2" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] ||
+          fail "--limit requires one inventory host or group name"
         target="$2"
         shift 2
         ;;

@@ -1,24 +1,22 @@
 ---
-- name: Collect Abbey node SSH public keys
-  hosts: all
-  gather_facts: false
-  become: false
+- import_playbook: tasks/check-enrollment.yml
+  vars:
+    enrollment_group: ssh_trust_members
+    requested_target: "{{ abbey_ssh_targets | default('ssh_trust_members') }}"
 
-  tasks:
-    - name: Read node ED25519 public key
-      ansible.builtin.slurp:
-        src: "/home/{{ admin_user }}/.ssh/id_ed25519.pub"
-      register: abbey_ssh_public_key_file
-
-    - name: Record node public key
-      ansible.builtin.set_fact:
-        abbey_ssh_public_key: >-
-          {{ abbey_ssh_public_key_file.content | b64decode | trim }}
+- import_playbook: tasks/collect-ssh-keys.yml
 
 - name: Audit Abbey-managed SSH trust
-  hosts: "{{ abbey_ssh_targets | default('all') }}"
+  hosts: "{{ abbey_ssh_targets | default('ssh_trust_members') }}"
   gather_facts: false
   become: false
+  any_errors_fatal: true
+
+  pre_tasks:
+    - ansible.builtin.import_tasks: tasks/require-enrollment.yml
+      vars:
+        enrollment_group: ssh_trust_members
+      tags: always
 
   tasks:
     - name: Read authorized keys
@@ -50,6 +48,6 @@
                in abbey_authorized_keys_content
             else 'missing'
           }}
-      loop: "{{ groups['all'] | sort }}"
+      loop: "{{ groups['ssh_trust_members'] | sort }}"
       loop_control:
         label: "{{ item }}"

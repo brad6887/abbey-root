@@ -147,6 +147,10 @@ assert_contains \
   "Check mode: true" \
   "$sync_output"
 
+for operation in audit sync; do
+  default_output="$("$ABBEY_GIT" "$operation")"
+  assert_contains "$operation defaults to Git enrollment" "Targets: git_sync_targets" "$default_output"
+done
 playbook_log="$(cat "$log_file")"
 assert_contains \
   "audit invokes its playbook" \

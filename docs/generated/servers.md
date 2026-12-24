@@ -16,12 +16,13 @@
 
 | Host | IP Address | Groups | Docker | Homepage | Services |
 |------|------------|--------|--------|----------|----------|
-| ai-worker01 | 192.168.1.87 | ai | Yes | Yes | 3 |
-| edge01 | 192.168.1.221 | edge_services | No | Yes | 1 |
-| rocky-ansible01 | 192.168.1.88 | automation | No | Yes | 0 |
-| sensor01 | 192.168.1.222 | sensors | No | No | 0 |
-| sites01 | 192.168.1.84 | web | No | Yes | 0 |
-| ubuntu-dev01 | 192.168.1.86 | infrastructure | Yes | Yes | 10 |
+| ai-worker01 | 192.168.1.87 | ai, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | Yes | Yes | 3 |
+| edge01 | 192.168.1.221 | edge_services, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | No | Yes | 1 |
+| glass-onion | 192.168.1.242 | portals | No | No | 0 |
+| rocky-ansible01 | 192.168.1.88 | automation, baseline_targets, ssh_trust_members, git_sync_targets | No | Yes | 0 |
+| sensor01 | 192.168.1.222 | sensors, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | No | No | 0 |
+| sites01 | 192.168.1.84 | web, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | No | Yes | 0 |
+| ubuntu-dev01 | 192.168.1.86 | infrastructure, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | Yes | Yes | 10 |
 
 ---
 
@@ -41,6 +42,10 @@ AI experimentation and Docker services
 **Inventory Groups**
 
 - ai
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Purpose**
 
@@ -84,6 +89,10 @@ Internal DNS and edge services
 **Inventory Groups**
 
 - edge_services
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Purpose**
 
@@ -109,6 +118,37 @@ Internal DNS and edge services
 
 ---
 
+### glass-onion
+
+**Description**
+
+Glass Onion home dashboard
+
+**IP Address**
+
+192.168.1.242
+
+**Inventory Groups**
+
+- portals
+
+**Purpose**
+
+- Household dashboard
+- Clyde voice interface
+- Sonos integration
+
+**Capabilities**
+
+| Capability | Value |
+|------------|-------|
+| Docker Host | No |
+| Homepage Server Entry | No |
+| Homepage Services | 0 |
+
+
+---
+
 ### rocky-ansible01
 
 **Description**
@@ -122,6 +162,9 @@ Ansible control node
 **Inventory Groups**
 
 - automation
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
 
 **Purpose**
 
@@ -153,6 +196,10 @@ Temperature and humidity sensor
 **Inventory Groups**
 
 - sensors
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Purpose**
 
@@ -184,6 +231,10 @@ Static website hosting
 **Inventory Groups**
 
 - web
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Purpose**
 
@@ -214,6 +265,10 @@ Infrastructure and Docker services
 **Inventory Groups**
 
 - infrastructure
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Purpose**
 

@@ -1,0 +1,20 @@
+---
+host_description: Glass Onion home dashboard
+primary_ip: 192.168.1.242
+
+# Ubuntu 26.04 sudo-rs prompt compatibility with Ansible Core 2.16
+ansible_become_exe: /usr/bin/sudo.ws
+
+expected_network_interfaces:
+  - role: primary lab network
+    mac_address: "4c:eb:bd:14:c9:4f"
+
+server_purpose:
+  - Household dashboard
+  - Clyde voice interface
+  - Sonos integration
+
+docker_host: false
+homepage_show_server: false
+disable_system_sleep: true
+system_sleep_comment: Glass Onion - Always-on Abbey Root portal

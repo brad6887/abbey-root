@@ -1,0 +1,20 @@
+---
+- name: Validate the requested inventory destination
+  hosts: localhost
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  tags: always
+  tasks:
+    - name: Reject missing enrollment and unknown or unenrolled destinations
+      ansible.builtin.assert:
+        that:
+          - groups.get(enrollment_group, []) | length > 0
+          - requested_target is string
+          - destinations | length > 0
+          - destinations | difference(groups[enrollment_group]) | length == 0
+        fail_msg: >-
+          Request one existing host or nonempty group entirely enrolled in
+          {{ enrollment_group }}. Check inventory membership before retrying.
+      vars:
+        destinations: "{{ groups.get(requested_target, [requested_target]) }}"

@@ -6,10 +6,10 @@ Generated automatically by Ansible.
 
 | Item | Count |
 |------|------:|
-| Hosts | 6 |
+| Hosts | 7 |
 | Docker Hosts | 2 |
 | Homepage Servers | 5 |
-| Inventory Groups | 6 |
+| Inventory Groups | 11 |
 
 ---
 
@@ -21,7 +21,7 @@ Generated automatically by Ansible.
 | Source Control | Git / GitHub |
 | Configuration Management | Ansible |
 | Documentation | Generated from inventory and host variables |
-| Managed Hosts | 6 |
+| Managed Hosts | 7 |
 
 ---
 
@@ -52,6 +52,10 @@ AI experimentation and Docker services
 **Inventory Groups**
 
 - ai
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Services Provided**
 
@@ -90,12 +94,46 @@ Internal DNS and edge services
 **Inventory Groups**
 
 - edge_services
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Services Provided**
 
 #### Infrastructure
 
 - Technitium DNS
+
+
+---
+
+### glass-onion
+
+**Description**
+
+Glass Onion home dashboard
+
+**IP Address**
+
+192.168.1.242
+
+**Purpose**
+
+- Household dashboard
+- Clyde voice interface
+- Sonos integration
+
+**Capabilities**
+
+| Capability | Value |
+|------------|-------|
+| Docker Host | No |
+| Homepage Visible | No |
+
+**Inventory Groups**
+
+- portals
 
 
 ---
@@ -126,6 +164,9 @@ Ansible control node
 **Inventory Groups**
 
 - automation
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
 
 
 ---
@@ -156,6 +197,10 @@ Temperature and humidity sensor
 **Inventory Groups**
 
 - sensors
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 
 ---
@@ -185,6 +230,10 @@ Static website hosting
 **Inventory Groups**
 
 - web
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 
 ---
@@ -214,6 +263,10 @@ Infrastructure and Docker services
 **Inventory Groups**
 
 - infrastructure
+- baseline_targets
+- ssh_trust_members
+- git_sync_targets
+- patch_targets
 
 **Services Provided**
 

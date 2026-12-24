@@ -1,3 +1,3 @@
 # site.yml
 
-Runs the main Abbey Root configuration and deployment workflow.
+Applies the enrolled baseline and runs platform-specific plays.

@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 181 complete · 236 pending · 417 total
+> **Backlog Status:** 181 complete · 243 pending · 424 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -124,6 +124,15 @@ Ongoing practices, design principles, and general areas of improvement belong in
 ---
 
 ## Infrastructure
+
+- [ ] Retire the legacy update playbook or align it with patch enrollment and verify controller exclusion.
+- [ ] Review desktop package, shell, time and banner behavior on Glass Onion and record a baseline enrollment decision.
+- [ ] Test a recoverable NetworkManager DNS change on a Wi-Fi-only host with console access before remote rollout.
+- [ ] Confirm the Glass Onion DHCP reservation and verify forward and reverse internal DNS registration.
+- [ ] Define backup scope for physical hosts including Glass Onion and prove recovery of representative local state.
+- [ ] Improve automation reports to handle multiline role summaries and supply missing playbook descriptions for contributor and patch workflows.
+
+- [ ] Before wider Ubuntu 26.04 adoption, evaluate a dedicated Abbey-managed virtual environment, pin a controller release supporting managed Python 3.14 and verify Vault, sudo, facts, baseline check mode and patch preflight across supported hosts.
 
 - [x] Make `.bashrc` Ansible-managed.
 - [x] Configure hostname resolution between lab systems.

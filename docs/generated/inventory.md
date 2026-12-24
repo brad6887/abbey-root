@@ -12,17 +12,56 @@ Generated automatically by Ansible.
 
 - rocky-ansible01
 
+### baseline_targets
+
+- ai-worker01
+- edge01
+- rocky-ansible01
+- sensor01
+- sites01
+- ubuntu-dev01
+
 ### edge_services
 
 - edge01
+
+### git_sync_targets
+
+- ai-worker01
+- edge01
+- rocky-ansible01
+- sensor01
+- sites01
+- ubuntu-dev01
 
 ### infrastructure
 
 - ubuntu-dev01
 
+### patch_targets
+
+- ai-worker01
+- edge01
+- sensor01
+- sites01
+- ubuntu-dev01
+
+### portals
+
+- glass-onion
+
 ### sensors
 
 - sensor01
+
+### ssh_trust_members
+
+- ai-worker01
+- edge01
+- rocky-ansible01
+- sensor01
+- sites01
+- ubuntu-dev01
 
 ### web
 
@@ -33,6 +72,7 @@ Generated automatically by Ansible.
 
 - ai-worker01
 - edge01
+- glass-onion
 - rocky-ansible01
 - sensor01
 - sites01
