@@ -122,6 +122,13 @@ Deployment:
 
 Technitium DNS is deployed as a native systemd-managed service.
 
+The AT&T gateway (`192.168.1.254`) provides DHCP. Operators manage fixed
+allocations manually on the gateway and maintain internal A and PTR records
+manually in Technitium on `edge01`. The Ansible `dns_client` role configures
+client resolvers. It does not provision reservations or zone records.
+See [Network identity onboarding](../runbooks/network-identity-onboarding.md)
+for registration, verification and rollback.
+
 Service:
 
 ```

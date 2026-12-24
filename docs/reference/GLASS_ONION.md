@@ -30,9 +30,18 @@ Rocky without applying the baseline.
 Use the [inventory](../../ansible/inventory/hosts.yml) for the address and
 administrator and [host metadata](../../ansible/inventory/host_vars/glass-onion/main.yml)
 for the expected hardware address. NetworkManager Wi-Fi on `wlp2s0` is the
-only management path. Confirm the DHCP reservation and proposed
-`glass-onion.home.arpa` registration before relying on either. Check the
-active Wi-Fi MAC if the lab check reports a mismatch.
+only management path. On December 24, 2026 Brad confirmed a fixed DHCP
+allocation on the AT&T gateway for the inventory address and permanent
+Wi-Fi MAC. The portal uses automatic IPv4 addressing. Its live address,
+active MAC and permanent MAC matched inventory.
+
+Brad registered `glass-onion.home.arpa` and its matching PTR in Technitium.
+Ubuntu Dev and Rocky verified both directions and the short name
+`glass-onion`. Use the [registration runbook](../runbooks/network-identity-onboarding.md)
+to repeat these checks. Rocky is the verified SSH administration path.
+
+The portal itself still uses gateway DNS. Defer the DNS client change until
+a local display and keyboard are available and Wi-Fi rollback has been tested.
 
 Use Rocky’s Ansible directory with a verified known-hosts entry.
 

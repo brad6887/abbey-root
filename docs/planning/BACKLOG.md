@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 181 complete · 243 pending · 424 total
+> **Backlog Status:** 182 complete · 245 pending · 427 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -127,8 +127,11 @@ Ongoing practices, design principles, and general areas of improvement belong in
 
 - [ ] Retire the legacy update playbook or align it with patch enrollment and verify controller exclusion.
 - [ ] Review desktop package, shell, time and banner behavior on Glass Onion and record a baseline enrollment decision.
-- [ ] Test a recoverable NetworkManager DNS change on a Wi-Fi-only host with console access before remote rollout.
-- [ ] Confirm the Glass Onion DHCP reservation and verify forward and reverse internal DNS registration.
+- [ ] Demonstrate automatic NetworkManager rollback after a missed confirmation on a Wi-Fi-only host with local console access. Verify persistent settings and SSH recovery.
+- [ ] After recovery testing, configure Glass Onion as an Abbey DNS client and verify internal, short-name and external resolution over Wi-Fi.
+- [x] Confirm the Glass Onion DHCP reservation and verify forward and reverse internal DNS registration.
+- [ ] Extend `abbey lab check` to compare enrolled hosts’ forward and reverse DNS answers with inventory and report mismatches without changing records.
+- [ ] Design inventory-driven Technitium reconciliation that previews missing or conflicting A and PTR records for review before any writes.
 - [ ] Define backup scope for physical hosts including Glass Onion and prove recovery of representative local state.
 - [ ] Improve automation reports to handle multiline role summaries and supply missing playbook descriptions for contributor and patch workflows.
 
