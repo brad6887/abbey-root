@@ -107,17 +107,38 @@ class Kiosk(unittest.TestCase):
         self.assertEqual(user['groups'], '')
         self.assertFalse(user['generate_ssh_key'])
 
+    def access(self, code, out, err='', state='L', ssh=True):
+        with patch('control.os.uname', return_value=SimpleNamespace(nodename='glass-onion')), \
+             patch('control.subprocess.check_output', side_effect=[
+                 'glass-kiosk '+state, 'denyusers glass-kiosk' if ssh else '']), \
+             patch('control.subprocess.run', return_value=SimpleNamespace(
+                 returncode=code, stdout=out, stderr=err)) as run:
+            control.check_access()
+            self.assertEqual(run.call_args.kwargs['env']['LC_ALL'], 'C')
+
+    def test_access_denied(self):
+        denial = 'User glass-kiosk is not allowed to run sudo on glass-onion.'
+        for code in (0, 1):
+            self.access(code, denial+'\n')
+            self.access(code, '', denial)
+
     def test_access_fails_closed(self):
-        for state, code, ssh in [('P',1,True), ('L',0,True), ('L',1,False), ('L',1,True)]:
-            with patch('control.subprocess.check_output', side_effect=[
-                    'glass-kiosk '+state, 'denyusers glass-kiosk' if ssh else '']), \
-                 patch('control.subprocess.run', return_value=SimpleNamespace(
-                     returncode=code, stdout='not allowed to run sudo', stderr='')):
-                if state == 'L' and code == 1 and ssh:
-                    control.check_access()
-                else:
-                    with self.assertRaises(ValueError):
-                        control.check_access()
+        denial = 'User glass-kiosk is not allowed to run sudo on glass-onion.'
+        grant = 'User glass-kiosk may run the following commands on glass-onion:\n (ALL) ALL'
+        for args in [
+            (0, grant), (0, grant.replace('ALL)', 'ALL) NOPASSWD:')),
+            (1, 'sudo: a password is required'), (1, 'sudo: unknown user glass-kiosk'),
+            (0, denial.replace('glass-kiosk', 'other')), (1, denial.replace('onion', 'other')),
+            (2, denial), (-9, denial), (0, ''), (1, ''), (1, denial[:-1]),
+            (0, denial, grant), (1, denial+'\n'+grant), (1, denial, denial),
+            (1, denial, 'sudo: syntax error'), (1, denial, '', 'P'), (1, denial, '', 'L', False)
+        ]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.access(*args)
+        with patch('control.subprocess.check_output', return_value='glass-kiosk L'), \
+             patch('control.subprocess.run', side_effect=FileNotFoundError), \
+             self.assertRaises(FileNotFoundError):
+            control.check_access()
 
     def test_profile_isolation(self):
         settings = {}

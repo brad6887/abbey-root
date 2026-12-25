@@ -134,7 +134,10 @@ def check_access():
     require(status[1] == 'L', 'Kiosk password must remain locked')
     sudo = subprocess.run(['/usr/bin/sudo.ws', '-n', '-l', '-U', USER], capture_output=True, text=True,
                           env=dict(os.environ, LC_ALL='C'))
-    require(sudo.returncode == 1 and 'not allowed to run sudo' in sudo.stdout+sudo.stderr,
+    denial = f'User {USER} is not allowed to run sudo on {os.uname().nodename}.'
+    require(sudo.returncode in (0, 1) and
+            (not sudo.stdout or not sudo.stderr) and
+            (sudo.stdout or sudo.stderr) in (denial, denial+"\n"),
             'Kiosk sudo denial unverified')
     output = subprocess.check_output(['/usr/sbin/sshd', '-T', '-C',
                                       'user=glass-kiosk,host=localhost,addr=127.0.0.1'], text=True)

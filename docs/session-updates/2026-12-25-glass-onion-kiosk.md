@@ -71,3 +71,13 @@ cannot establish real graphical behavior.
 
 The previously reported brightness and sleep/wake checks are planning
 inputs. This session did not repeat them or implement display scheduling.
+
+## Physical deployment follow-up — Stage 1
+
+The initial provision installed the dedicated SSH exclusion, locked account
+and support files. It stopped before desktop configuration or GDM backup.
+Traditional sudo 1.9.17p2 explicitly denied the account with exit status 0.
+Fresh administrator connections and Ansible escalation succeeded. The
+[access check](../architecture/GLASS_ONION_HOSTING.md#session-and-identity)
+now recognizes that result. Resume with status and provision check mode
+before provisioning the existing identity. Automatic login remains off.

@@ -87,6 +87,10 @@ reloads SSH before account creation. Existing administrator keys, rules
 and privileges remain untouched. Only the private group is permitted.
 No sudo policy is added. The role checks the effective denial with the
 host's traditional sudo and treats an ambiguous answer as failure.
+With LC_ALL=C, sudo.ws 1.9.17p2 returned 0 for an explicit denial on
+Glass Onion. Accept 0 or 1 only with the complete denial for glass-kiosk
+and the local hostname on one stream and an empty other stream. Reject
+additional diagnostics, permission listings and execution failures.
 
 The target-local helper keeps a root-only original of custom.conf.
 It validates the daemon section, rejects conflicting policies or drift
