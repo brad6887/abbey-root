@@ -33,10 +33,16 @@ def session():
     return sid, user.pw_uid, user.pw_gid
 
 
+class MissingBus(OSError):
+    pass
+
+
 def power(identity, mode=None):
     if identity != session() or mode not in (None, 0, 3):
         raise ValueError()
     _, uid, gid = identity
+    if not Path(f'/run/user/{uid}/bus').is_socket():
+        raise MissingBus()
     args = ['/usr/bin/busctl', f'--address=unix:path=/run/user/{uid}/bus',
             'get-property' if mode is None else 'set-property', INTERFACE,
             '/org/gnome/Mutter/DisplayConfig', INTERFACE, 'PowerSaveMode']
@@ -109,11 +115,12 @@ def reconcile(state, target, now, force=False):
             power(identity, 0)
             time.sleep(4)
             state['retry'] = 0
-        state['control'] = 'monitor or DDC unavailable'
+        state['control'] = 'monitor discovery failed'
         if not force and now < state.get('retry', 0) <= now+300:
             state['control'] = 'DDC backoff'
             return
         bus = discover()
+        state['control'] = 'DDC communication failed'
         actual = brightness(identity, bus)
         if actual != target:
             brightness(identity, bus, target)
@@ -121,7 +128,9 @@ def reconcile(state, target, now, force=False):
             if actual != target:
                 raise ValueError()
         state.update(hardware=actual, control='awake', retry=0, failures=0)
+    except MissingBus:
+        state['control'] = 'kiosk bus inaccessible'
     except (ValueError, KeyError, OSError, subprocess.SubprocessError):
-        if state['control'].startswith('monitor'):
+        if state['control'] in ('monitor discovery failed', 'DDC communication failed'):
             failures = min(4, state.get('failures', 0)+1)
             state.update(failures=failures, retry=now+min(300, 60*2**(failures-1)))

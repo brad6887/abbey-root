@@ -225,6 +225,7 @@ class Display(unittest.TestCase):
                  patch('hardware.grp.getgrnam', return_value=Mock(gr_gid=4321)), \
                  patch('hardware.subprocess.run', side_effect=error) as run:
                 hardware.reconcile(state, 40, 100)
+                self.assertEqual(state['control'],'DDC communication failed')
                 hardware.reconcile(state, 40, 101)
                 self.assertEqual(state['control'], 'DDC backoff')
                 self.assertEqual(run.call_count, 1)
@@ -234,6 +235,43 @@ class Display(unittest.TestCase):
                 self.assertEqual((options['user'], options['group'], options['extra_groups']),
                                  (1234, 4321, []))
                 self.assertNotIn('shell', options)
+
+    def test_isolated_bus_and_reconnect(self):
+        state = {}
+        identity = ('fixture', 4321, 4321)
+        with patch('hardware.session',return_value=identity), patch('hardware.run') as run, \
+             patch('hardware.Path.is_socket',return_value=False) as visible:
+            hardware.reconcile(state,65,0)
+            self.assertEqual(state['control'],'kiosk bus inaccessible')
+            run.assert_not_called()
+            visible.return_value = True
+            run.side_effect = subprocess.CalledProcessError(1,'busctl')
+            hardware.reconcile(state,65,60)
+            self.assertEqual(state['control'],'Mutter unavailable')
+            run.side_effect = None
+            run.return_value = 'i 0'
+            with patch('hardware.discover',side_effect=ValueError):
+                hardware.reconcile(state,65,120)
+            self.assertEqual(state['control'],'monitor discovery failed')
+            self.assertIn('--address=unix:path=/run/user/4321/bus',run.call_args.args[0])
+
+    def test_degraded_tick_and_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('display.STATE',Path(tmp)/'state'), \
+             patch('display.ROOT',Path(tmp)), patch('display.location',return_value=None), \
+             patch('hardware.session',side_effect=ValueError), patch('builtins.print') as log:
+            state = {}
+            for _ in range(2):
+                display.evaluate(['tick'],C,state)
+            self.assertFalse(state['hardware_ok'])
+            self.assertEqual(state['control'],'no active kiosk')
+            self.assertEqual(log.call_count,1)
+            with patch('hardware.session',return_value='k'), patch('hardware.power',return_value=0), \
+                 patch('hardware.discover',return_value='7'), patch('hardware.brightness',return_value=65), \
+                 patch('display.plan',return_value={'scheduled':65}):
+                display.evaluate(['tick'],C,state)
+            self.assertTrue(state['hardware_ok'])
+            self.assertEqual(state['provider'],'unverified')
+            self.assertEqual(log.call_count,2)
 
     def test_relay_transport(self):
         row = 'header\n0: 0100007F:46A0 0100007F:1234 01 - - - - - 99'
@@ -267,13 +305,21 @@ class Display(unittest.TestCase):
                               ('X-Portal-Relay','0'),('X-Portal-Relay',None)]:
                 with self.subTest(header=name, value=bad), patch.dict(headers, {name:bad}):
                     rejected()
+            response.status = 429
+            with patch.dict(headers, {'Retry-After':'17'}):
+                rejected()
+                self.assertEqual(state['provider_error'],'HTTP 429 rate limited retry after 17s')
             response.status = 503
             rejected()
+            self.assertEqual(state['provider_error'],'HTTP 503')
             response.status = 200
             for raw in (b'{', b'{}', b'x'*2000001, b'{"features":[]}'):
                 response.read.return_value = raw
                 rejected()
             response.read.return_value = json.dumps(feed).encode()
+            self.assertEqual(state['provider_error'],'invalid or stale alert collection')
+            self.assertTrue(warning(state, 'point', NOW, []))
+            self.assertNotIn('provider_error',state)
             conn.request.reset_mock()
             for bad in ('header', row.replace('99','98'), row.replace('1234','1235'),
                         row.replace('46A0','46A1'), row.replace(' 01 ',' 06 ')):
@@ -281,6 +327,10 @@ class Display(unittest.TestCase):
                 rejected()
             pid.return_value = b'0'
             rejected()
+            self.assertEqual(state['provider_error'],'relay identity unverified')
+            conn.connect.side_effect = ConnectionRefusedError('private detail')
+            rejected()
+            self.assertEqual(state['provider_error'],'relay connection failed')
             conn.request.assert_not_called()
             self.assertEqual(conn.close.call_count, client.call_count)
 

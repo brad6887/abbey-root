@@ -65,11 +65,17 @@ def snapshot(feed, now, allowed, previous):
                          if end and key not in removed), default=0)
 
 
+class RelayFailure(ValueError):
+    """Only fixed labels and bounded protocol numbers may reach status."""
+
+
 def relay(point):
     # Loopback alone doesn't authenticate an unprivileged high port.
     conn = http.client.HTTPConnection('127.0.0.1', 18080, timeout=10)
+    stage = 'relay connection failed'
     try:
         conn.connect()
+        stage = 'relay identity unverified'
         pid = int(subprocess.check_output(['systemctl', 'show', 'glass-onion-nws.service',
                                           '-p', 'MainPID', '--value'], timeout=2))
         if pid <= 1:
@@ -85,15 +91,31 @@ def relay(point):
         if not any(r[1] == '0100007F:46A0' and r[2] == peer and r[3] == '01'
                    and 'socket:['+r[9]+']' in sockets for r in rows):
             raise ValueError()
+        stage = 'relay connection failed'
         conn.request('GET', '/api/nws/active?point='+point)
         response = conn.getresponse()
-        if (response.status != 200 or response.getheader('X-Portal-Relay') != '1'
-                or not 0 <= int(response.getheader('Age')) <= 120):
+        stage = 'invalid relay marker'
+        if response.getheader('X-Portal-Relay') != '1':
             raise ValueError()
+        if response.status != 200:
+            stage = f'HTTP {response.status}'
+            if response.status == 429:
+                stage += ' rate limited'
+            retry = response.getheader('Retry-After') or ''
+            if retry.isascii() and retry.isdigit() and len(retry) <= 6:
+                stage += f' retry after {int(retry)}s'
+            raise ValueError()
+        stage = 'invalid or expired relay age'
+        if not 0 <= int(response.getheader('Age')) <= 120:
+            raise ValueError()
+        stage = 'invalid relay response'
         body = response.read(2000001)
         if len(body) > 2000000:
             raise ValueError()
         return json.loads(body)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError,
+            http.client.HTTPException, RecursionError) as exc:
+        raise RelayFailure(stage) from exc
     finally:
         conn.close()
 
@@ -101,18 +123,24 @@ def relay(point):
 def warning(state, point, now, additional, fetch=relay):
     if point and point != state.get('point'):
         state.update(point=point, updated=0, until=0)
+    reason = 'invalid location'
     try:
         if not point:
             raise ValueError()
+        reason = 'relay connection failed'
         feed = fetch(point)
+        reason = 'invalid or stale alert collection'
         if fetch is relay:
             now = time.time()
         updated, until = snapshot(feed, now, EVENTS.union(additional), state['updated'])
+        state.pop('provider_error', None)
         state.update(updated=updated, until=until, verified=now, provider='verified')
     except (OSError, ValueError, KeyError, AttributeError, TypeError, OverflowError,
-            subprocess.SubprocessError, http.client.HTTPException, RecursionError):
+            subprocess.SubprocessError, http.client.HTTPException, RecursionError) as error:
+        state['provider_error'] = str(error) if isinstance(error, RelayFailure) else reason
         state['provider'] = 'unverified'
         # A missed delivery while logged out may not become a new stale wake.
-        if state.get('control') not in ('awake', 'monitor or DDC unavailable', 'DDC backoff'):
+        if state.get('control') not in ('awake', 'monitor or DDC unavailable', 'DDC backoff',
+                                        'monitor discovery failed', 'DDC communication failed'):
             return False
     return state.get('verified', now) <= now < state.get('until', 0)

@@ -28,7 +28,7 @@ def sandbox(root):
                 continue
             key, = [k for k in t if k.startswith('ansible.builtin.')]
             module = key.split('.')[-1]
-            if module in ('copy','file','stat'):
+            if module in ('copy','template','file','stat'):
                 params = t[key]
                 assert params.get('dest',params.get('path')).startswith(str(root)+'/')
                 for item in ('owner','group'):
@@ -41,6 +41,8 @@ def sandbox(root):
                     "import sys; print(sys.argv[1]); sys.exit(int(sys.argv[2]))",
                     "{{ result | default('Kiosk I2C read and write denied') }}",
                     "{{ code | default('0') }}"])
+            elif t.get('register') == 'display_uid':
+                t[key] = '/usr/bin/echo 4321'
             elif module == 'command' and t[key].startswith('/usr/bin/grep -qx'):
                 assert t[key].endswith(str(root/'opt/abbey-display/.managed'))
             else:
@@ -80,6 +82,10 @@ def sandbox(root):
     import json
     assert json.loads((base/'policy.json').read_text()) == yaml.safe_load(
         (role/'defaults/main.yml').read_text())['display_policy']
+    unit = (root/'etc/systemd/system/abbey-display.service').read_text()
+    assert 'ProtectHome=tmpfs' in unit and 'NoNewPrivileges=yes' in unit
+    assert [x for x in unit.splitlines() if x.startswith('Bind')] == [
+        'BindReadOnlyPaths=-/run/user/4321/bus']
     gate = base/'enabled'
     for extra in ('result=unexpected','code=1','code=2','code=127'):
         play('enable',extra=extra,fail=True)

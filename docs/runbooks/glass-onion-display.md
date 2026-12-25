@@ -1,7 +1,8 @@
 # Glass Onion display operations
 
-**Future attended procedure only.** The corrected guard rejects the current
-live grants. Obtain explicit deployment approval before provisioning.
+**Attended procedure only.** Post-reboot permission acceptance passed.
+The first activation was disarmed. Obtain separate approval to provision
+the corrected unit and retry hardware acceptance.
 Do not enable until restricted permissions have been physically verified. Read the [design](../architecture/GLASS_ONION_DISPLAY.md)
 and [kiosk recovery plan](glass-onion-kiosk.md). Have a local observer,
 keyboard, monitor controls and an independent administrator SSH session.
@@ -49,6 +50,8 @@ substitute a real device. No attached monitor or network response is needed.
 ~~~bash
 python3 -B tests/test-display-access.py
 python3 -B tests/test-display.py
+# Requires a local user bus and sudo for a transient, read-only probe.
+python3 -B tests/display-sandbox.py
 ~~~
 
 ## First deployment
@@ -112,7 +115,82 @@ sudo journalctl -u abbey-display.service -n 30
 "${displayctl[@]}" auto
 ~~~
 
+## Retrying after the sandbox failure
+
+Use the first deployment commands above on the reviewed revision. Confirm
+the timer is inactive and gate absent first. Inspect provision check mode,
+then provision the corrected runtime and rendered service while disarmed.
+Verify the loaded unit with systemctl cat abbey-display.service. Compare
+the single optional bus bind with id -u glass-kiosk and confirm that
+ProtectHome=tmpfs is in effect. Repeat the ACL checks and enable preview.
+Never loosen home isolation globally to troubleshoot the bus.
+
+After separate activation approval, observe at least ten consecutive
+scheduled evaluations in daytime. Maintain an independent recovery SSH
+connection. Check the seat, fresh warning status, current target and readback.
+Run the observer below in an administrative target shell **before** the
+Rocky enable sequence above. Keep the terminal output for the session record.
+Repeat enable once to confirm zero changes. Do not apply overrides during
+the sample. Stop on a missed evaluation or failed hardware check and use
+the Rocky disable action. A provider failure requires investigation before
+any sleep test. Do not poll the relay separately during the observation.
+
+~~~bash
+sudo /usr/bin/python3 -IB - <<'PYTHON'
+import json, subprocess, time
+from pathlib import Path
+path = Path('/run/abbey-display/state')
+last = json.loads(path.read_text()).get('observed') if path.exists() else None
+fields = 'observed scheduled target hardware hardware_ok control provider provider_error critical'.split()
+props = 'ActiveState,Result,ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic,CPUUsageNSec,MemoryPeak'
+for sample in range(1, 11):
+    deadline = time.monotonic() + (240 if sample == 1 else 120)
+    while time.monotonic() < deadline:
+        time.sleep(2)
+        if not path.exists():
+            continue
+        state = json.loads(path.read_text())
+        if state.get('observed') == last:
+            continue
+        raw = subprocess.check_output(['systemctl','show','abbey-display.service','-p',props],text=True)
+        unit = dict(line.split('=',1) for line in raw.splitlines())
+        if unit['ActiveState'] == 'activating':
+            continue
+        last = state['observed']
+        print(sample, {k:state.get(k) for k in fields}, unit, flush=True)
+        if unit['Result'] != 'success' or not state.get('hardware_ok'):
+            raise SystemExit('Stop and disarm')
+        break
+    else:
+        raise SystemExit('Missing evaluation. Stop and disarm')
+PYTHON
+~~~
+
+Cross-check the ten timestamps against journalctl -b -u abbey-display.service.
+Subtract monotonic start from exit for elapsed microseconds. CPU is in
+nanoseconds and peak memory in bytes when available. Record HTTP status
+and retry seconds from provider_error when supplied. Verified implies HTTP
+200. Missing details are unknown. The observer reads stored samples only.
+
+Require advancing timestamps, awake control, hardware_ok true, expected
+readback and verified provider health. Stop and disarm on failed control.
+Defer sleep whenever alert status is uncertain or critical. Before any
+sleep test verify an independent, bounded system-level recovery timer.
+Physical observation, wake recovery and override tests remain outstanding.
+
 ## Monitoring
+
+The oneshot exits successfully for handled transient conditions so an
+absent session or monitor does not cause service failure churn. Unexpected
+exceptions and timeouts still fail the unit. Treat absent or stale state
+as unknown. Read hardware_ok alongside control. True means the awake
+target was verified or the sleep request was accepted, never proof of
+physical sleep. On false check the active seat, bus visibility, Mutter,
+monitor discovery and DDC backoff in that order. Check provider_error for
+connection, peer, marker, HTTP status and retry delay, stale Age, invalid
+body or collection. Recheck after the reported delay. Only control or
+provider state transitions and manual actions normally log. Consult status
+for changing failure details. Never log the request URL or body.
 
 Inspect the timer and service journal after at least two cycles. A successful
 oneshot can be inactive between runs. The status timestamp should advance

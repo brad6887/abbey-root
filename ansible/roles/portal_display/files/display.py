@@ -76,12 +76,14 @@ def evaluate(args, c, state):
     old = state.get('control'), state.get('provider')
     urgent = state.get('critical', False) and state.get('target') != target
     reconcile(state, target, clock, args != ['tick'] or urgent)
+    # Success means the request was evaluated. Track actuator health separately.
+    state['hardware_ok'] = state['control'] in ('awake', 'sleep requested')
     state.update(target=target, observed=local.isoformat(timespec='seconds'))
     tmp = ROOT/'next'
     tmp.write_text(json.dumps(state))
     tmp.replace(STATE)
     if args != ['tick'] or old != (state['control'], state.get('provider')):
-        print(state['control'], state.get('provider', 'recovery'))
+        print(state['control'], state.get('provider_error', state.get('provider', 'recovery')))
     if args == ['recover'] and state['hardware'] != target:
         sys.exit('Recovery incomplete. Check active kiosk and HDMI.')
 

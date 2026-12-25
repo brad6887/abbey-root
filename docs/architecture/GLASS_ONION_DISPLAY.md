@@ -1,6 +1,6 @@
 # Glass Onion display management
 
-**Design approved for Glass Onion only. Deployment pending. The corrected check rejects the current kiosk grants.** See [hardware access](#hardware-access) before [deployment review](../runbooks/glass-onion-display.md).
+**Glass Onion only. Hardware policy installed and verified after reboot. Scheduler disabled pending sandbox correction and supervised acceptance.** See [hardware access](#hardware-access) before [deployment review](../runbooks/glass-onion-display.md).
 Only display_targets opts in. No dependence on Firefox, a controller,
 a new listener or an Internet solar service. System sleep remains disabled.
 
@@ -55,9 +55,21 @@ PowerSaveMode 3 sleeps the display. Mode 0 wakes it with a four-second
 link delay before DDC. The retained physical level may briefly appear.
 No user session fallback. Missing D-Bus or inactive kiosk retries next tick.
 
+### Session isolation
+
+The original ProtectHome=yes hid /run/user, including the kiosk bus.
+Provision resolves the numeric UID on the target and renders ProtectHome=tmpfs
+with a single optional read-only bind of /run/user/<uid>/bus. The enable
+preflight rejects a missing or stale unit binding. Reprovision while disarmed
+if the account is recreated with a different UID. Each oneshot builds a new
+namespace, so a missing or replaced socket is reconsidered on the next tick.
+No user runtime tree or home directory is shared. NoNewPrivileges and the
+other hardening settings remain. A read-only mount still allows socket
+messages. The identity check and credential drop constrain those messages.
+
 ## Hardware access
 
-### Observed on December 25, 2026
+### Before the supervised reboot on December 25, 2026
 
 Read-only inspection found eight character devices owned by root:i2c,
 mode 0660. Neither bcooke nor glass-kiosk belongs to i2c. The active local
@@ -96,17 +108,19 @@ reports a grant and 2 indicates inconclusive validation. Ansible requires
 zero, the exact denial summary and empty stderr. Unexpected exit, missing
 interpreter, inconsistent topology or an ambiguous result blocks arming.
 The isolated command run on the physical target returned 1 for all five
-read/write grants. No enable action was run.
+read/write grants before reboot. After reboot all eight nodes lacked named
+grants and both desktop identities failed every read and write probe.
+The enable guard passed. Stage 3 was disarmed after the sandbox failure.
 
 This checks a point in time, not already open handles or future ACL changes.
 Repeat it after boot, adapter recreation and seat changes. A failed repeat
 enable does not stop a previously running timer. Disarm it explicitly.
 
-### Proposed policy, not applied
+### Installed device policy
 
 The installed [ddcutil rules](https://www.ddcutil.com/i2c_permissions/)
 in 60-ddcutil-i2c.rules tag graphics I2C devices for active-seat access.
-The proposed [udev rule](https://www.freedesktop.org/software/systemd/man/latest/udev.html)
+The installed [udev rule](https://www.freedesktop.org/software/systemd/man/latest/udev.html)
 72-abbey-display.rules removes uaccess on i2c-dev nodes named i2c-N with
 a graphics ancestor class matching 0x03*, before 73-seat-late.rules
 processes grants. This currently targets the five nodes in the second row,
@@ -202,3 +216,25 @@ feed. A changed valid point invalidates the previous area. Conservative
 freshness checks may exclude slow feeds. Polling and hardware add latency.
 **Glass Onion supplements official emergency notifications. Never rely on
 it as the only warning mechanism.**
+
+
+### Shared relay timing and diagnosis
+
+Both clients use the same point and locked relay gate. The browser waits
+at least its poll interval, honors Retry-After and backs off on failure.
+The timer makes one local request per evaluation. The relay alone controls
+upstream TLS requests. It persists the next allowed request time, but keeps
+the response in memory only. A cacheable success is shared only until its
+upstream freshness deadline, with elapsed Age retained. The 60-second
+minimum or a longer upstream deadline can outlast reuse. During that gap
+the relay returns 429 with Retry-After. For example, a 30-second lifetime
+and a second client arriving at second 43 leave 17 seconds to wait.
+A fixed phase offset can cause repeated misses. Do not extend freshness
+or interpret a 429 as an empty collection.
+
+The sandbox permits loopback IPv4 and leaves the relay process descriptors
+and TCP socket table visible for peer validation. The controller compares
+UTC instants against wall time after receipt. Clock skew, future timestamps
+or an older collection can invalidate a response even with a valid Age.
+The last verified warning deadline and normal schedule logic remain separate
+from the latest provider error. No secondary upstream acquisition path.

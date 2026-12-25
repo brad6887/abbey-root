@@ -120,9 +120,19 @@
         group: root
         mode: '0644'
 
+    - name: Resolve the kiosk identity for the isolated session bus
+      ansible.builtin.command: /usr/bin/id -u glass-kiosk
+      register: display_uid
+      changed_when: false
+      check_mode: false
+
+    - name: Require a non-system kiosk UID
+      ansible.builtin.assert:
+        that: display_uid.stdout is match('^[1-9][0-9]{3,}$')
+
     - name: Install independent timer and service
-      ansible.builtin.copy:
-        src: "{{ item }}"
+      ansible.builtin.template:
+        src: "{{ role_path }}/files/{{ item }}"
         dest: "/etc/systemd/system/{{ item }}"
         mode: '0644'
         owner: root
@@ -145,6 +155,7 @@
   ansible.builtin.shell: |
     set -eu
     test -x /usr/bin/ddcutil
+    grep -Fxq "BindReadOnlyPaths=-/run/user/$(id -u glass-kiosk)/bus" /etc/systemd/system/abbey-display.service
     test -f /etc/udev/rules.d/72-abbey-display.rules
     test -e /var/lib/abbey-kiosk/enabled
     test "$(loginctl show-seat seat0 -p ActiveSession --value)" != ""

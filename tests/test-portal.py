@@ -142,6 +142,19 @@ class Relay(unittest.TestCase):
         self.reply = (503, {}, b'')
         self.assertEqual(restarted.get(POINT)[0], 503)
 
+    def test_browser_and_timer_phase_offset(self):
+        # A 60s upstream gate can outlast the shared representation.
+        self.reply = (200, {**HEADERS, 'cache-control':'max-age=30'}, FEED)
+        self.assertEqual(self.gate.get(POINT), (200, FEED, 0, 60))
+        self.now += 15
+        self.assertEqual(self.gate.get(POINT), (200, FEED, 15, 45))
+        self.now += 28
+        self.assertEqual(self.gate.get(POINT), (429, b'', 0, 17))
+        self.assertEqual(self.calls,[POINT])
+        self.now += 17
+        self.assertEqual(self.gate.get(POINT)[0],200)
+        self.assertEqual(self.calls,[POINT,POINT])
+
     def test_failure_and_throttle(self):
         for code, headers, data, expected in [
             (200, HEADERS, b'{', 502), (200, HEADERS, b'{}', 502),
