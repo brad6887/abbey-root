@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 194 complete · 255 pending · 449 total
+> **Backlog Status:** 196 complete · 256 pending · 452 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -136,7 +136,10 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Design an independent display service with narrowly scoped hardware access, sunrise and sunset from the configured location, a daytime DDC/CI brightness baseline of 65 and manual overrides.
 - [x] Implement and simulate display scheduling, temporary overrides and warning priority independently of Firefox.
 - [x] Correct the display enable guard to detect named I2C ACL grants. Test a permitted user outside the owning group and a denied user, including probe errors.
-- [ ] Review seat access policy and verify kiosk and administrator permissions after login, reboot and adapter recreation before unattended use.
+- [x] Verify Glass Onion seat policy after reboot and login and confirm ten consecutive scheduled hardware evaluations.
+- [ ] Repeat both desktop identities’ effective permission checks after adapter recreation before unattended use.
+- [x] Reproduce alert contention and validate one relay decision stream with independent browser and display timing in isolation.
+- [ ] Demonstrate fresh alert delivery to both dashboard and display through the shared relay during extended supervised observation. Record source, original age and retry timing.
 - [ ] Evaluate dynamic per-bus OS isolation for abbey-ddc. Verify denial on other adapters and safe rediscovery after renumbering, reconnect and reboot.
 - [x] Retain automated regression cases for DDC arguments and relay peer, age and marker validation.
 - [ ] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.

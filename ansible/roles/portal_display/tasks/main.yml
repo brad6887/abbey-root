@@ -27,12 +27,18 @@
   ansible.builtin.shell: |
     set -eu
     test -f /opt/glass-onion/release.py
+    test -f /opt/glass-onion/alert_state.py
     test -f /srv/glass-onion/current/location.json
     test -x /usr/bin/busctl
     id glass-kiosk >/dev/null
     if getent passwd abbey-ddc >/dev/null; then
       test "$(getent passwd abbey-ddc | cut -d: -f5-7)" = "Abbey display helper:/nonexistent:/usr/sbin/nologin"
       test "$(id -u abbey-ddc)" -ne 0
+    fi
+    watcher=/etc/systemd/system/abbey-display.path
+    if test -e "$watcher" || test -L "$watcher"; then
+      test ! -L "$watcher"
+      grep -Fxq 'Description=Recheck the armed display when active weather events change' "$watcher"
     fi
     if ! test -d /opt/abbey-display; then
       for file in /etc/systemd/system/abbey-display.service /etc/systemd/system/abbey-display.timer /etc/udev/rules.d/72-abbey-display.rules; do
@@ -137,7 +143,7 @@
         mode: '0644'
         owner: root
         group: root
-      loop: [abbey-display.service, abbey-display.timer]
+      loop: [abbey-display.service, abbey-display.timer, abbey-display.path]
       register: display_units
 
     - name: Refresh unit definitions only

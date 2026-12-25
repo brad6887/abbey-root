@@ -17,7 +17,7 @@ import relay
 import release
 
 POINT = '10,-20'
-FEED = b'{"type":"FeatureCollection","updated":"2026-01-02T08:00:00Z","features":[]}'
+FEED = b'{"type":"FeatureCollection","updated":"1970-01-01T00:16:40Z","features":[]}'
 HEADERS = {'content-type': 'application/geo+json'}
 
 
@@ -170,7 +170,10 @@ class Relay(unittest.TestCase):
     def test_no_reuse(self):
         for directive in ('no-store', 'private', 'no-cache', 'max-age=1'):
             self.now += 120
-            self.reply = (200, {**HEADERS, 'cache-control':directive}, FEED)
+            payload = json.loads(FEED)
+            from datetime import datetime, timezone
+            payload['updated'] = datetime.fromtimestamp(self.now, timezone.utc).isoformat()
+            self.reply = (200, {**HEADERS, 'cache-control':directive}, json.dumps(payload).encode())
             self.assertEqual(self.gate.get(POINT)[0], 200)
             self.now += 2
             self.assertEqual(self.gate.get(POINT)[0], 429)

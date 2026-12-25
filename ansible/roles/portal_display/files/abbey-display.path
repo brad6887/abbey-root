@@ -1,0 +1,8 @@
+[Unit]
+Description=Recheck the armed display when active weather events change
+PartOf=abbey-display.timer
+ConditionPathExists=/opt/abbey-display/enabled
+
+[Path]
+PathChanged=/var/lib/glass-onion-nws/notice
+Unit=abbey-display.service

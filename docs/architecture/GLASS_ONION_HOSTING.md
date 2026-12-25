@@ -20,6 +20,65 @@ and firewall services.
   certificates. There is no Node runtime, application database, Git access
   or additional framework on the target. Kiosk provisioning is independent.
 
+## Shared alert acquisition review
+
+Candidate for supervised review. No application change. The relay owns
+the acquisition lock, upstream deadline and point validation. At acquisition
+it validates one complete CAP collection and processes replacements and
+cancellations. The existing dashboard receives original GeoJSON over nginx
+and still applies its own presentation and retention checks. The display
+requests a **local decision** with X-Portal-Consumer set to display on the
+existing direct loopback route. nginx strips this hint from browser traffic.
+The hint selects an output format only. It grants no privileges. Neither
+consumer can supply an upstream address, arbitrary point or alert content.
+
+There are two different data lifetimes.
+
+- **HTTP representation.** Keep a reusable success in memory only under
+  explicit freshness. Never reuse no-store, private or no-cache responses.
+  Do not guess a missing lifetime. Never serve stale on error. A positive
+  upstream age consumes freshness even before the first local reader.
+  Only the original requester can receive a non-reusable HTTP response.
+- **Application event.** During the same ingestion derive one maximum
+  active expiration per event name. No bulletin body, identifier, geometry,
+  instruction, description or location is delivered on the decision channel.
+  This computation happens even when the HTTP response cannot be cached.
+  A decision reports its original receipt time, conservative age origin,
+  collection time, validity limit and new-wake cutoff. It cannot reconstruct
+  the bulletin or stand in for a fresh upstream request. A failed acquisition
+  invalidates the relay decision. Only the consumer can retain a previously
+  verified, delivered warning through its original deadline.
+
+The original first-arrival gate can repeatedly exclude one client. With
+60-second browser acquisitions and display arrivals 18–21 seconds later,
+a ten-second lifetime reproduces all ten observed retry intervals. So does
+no-store. A fresh 30-second lifetime covers all ten arrivals. This fixture
+cannot identify the actual production directive or rule out upstream 429.
+See [the deployment record](../session-updates/2026-12-25-glass-onion-display-deployment.md).
+
+The earlier alternating reservation experiment delayed browser successes
+by 245 seconds. It was rejected. The candidate has no turn queue or
+extra upstream loop. A display request uses the decision between acquisitions.
+If a page request is expected around gate opening it can reuse the bounded
+decision through that request's predicted time plus four seconds. Without
+a valid decision it reports unavailable during that grace period. The
+expectation is consumed on acquisition. Without Firefox, display demand
+can acquire directly. A cold start with display first may cost the page
+one miss when reuse is forbidden. A departing page can cost the display
+a cycle. A conditional request also spends an upstream opportunity and
+requires a reusable representation and validator. Neither is assumed.
+
+[NWS describes the API data as open](https://www.weather.gov/documentation/services-web-api).
+Retain [official attribution and wording](https://www.weather.gov/disclaimer).
+A wake action is local policy, never an official severity or instruction.
+The [NWS request guidance](https://www.weather.gov/documentation/services-web-alerts)
+and [HTTP cache semantics](https://www.rfc-editor.org/rfc/rfc9111.html#section-4)
+still apply. Section 6 distinguishes application use from HTTP replay.
+The derived event may drive local actions, never a substitute content API.
+Future Clyde or Sonos consumers should use reviewed event notifications
+and deduplicate them. Reading official instructions would need a separate
+review of delivery rights and availability. No audio is implemented.
+
 ## Alert relay contract
 
 Native static proxy rules alone do not provide the required combination
@@ -40,8 +99,17 @@ Accept header. It contacts only api.weather.gov/alerts/active. The six
 second socket timeout and eight second child limit bound lookup and reads
 inside the browser's ten second budget. Redirects are rejected. Only
 bounded JSON collections with an update timestamp pass the envelope
-check. The application remains responsible for CAP semantics, retained
-warnings and freshness. A missing or blocked relay means unverified,
+check. The relay also rejects malformed or unknown
+classifications and incomplete or regressing collections.
+Validate CAP status, scope and message type before filtering. As in the
+dashboard, only Actual Public Alert, Update and Cancel messages participate
+in warning decisions. Skip Test, Exercise, System, Draft, Private, Restricted,
+Ack and Error before processing references. An excluded message cannot
+replace or cancel a real warning. The browser receives the original validated
+collection and applies its own matching filter.
+
+Each consumer still validates its input and retains prior
+warnings on failure. A missing or blocked relay means unverified,
 never a confirmed all-clear.
 
 One lock serializes upstream refreshes. A persisted deadline under
@@ -50,7 +118,7 @@ bodies. The minimum interval is 60 seconds. Retry-After, shared max-age,
 max-age and Expires may extend it. Age includes upstream age, Date and
 local residence. Private, no-store and no-cache successes are not reused.
 If reuse is forbidden or the point changes before the next eligible fetch,
-clients get 429 with retry timing. Service errors retain failure status or
+raw-response clients get 429 with retry timing. Service errors retain failure status or
 become 502/503. A previous success never substitutes for a failed refresh.
 Keep the system clock synchronized. Inspect service status, clock and
 the deadline if throttling persists after restart.

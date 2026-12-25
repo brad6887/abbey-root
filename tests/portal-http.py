@@ -53,8 +53,10 @@ def exercise(tmp, nginx, mime, archive, checksum):
 
     def mock(coords):
         requests.append(coords)
-        return (200, {'content-type':'application/geo+json', 'age':'9'},
-                b'{"updated":"2026-01-01T00:00:00Z","type":"FeatureCollection","features":[]}')
+        from datetime import datetime, timezone
+        return (200, {'content-type':'application/geo+json', 'age':'9', 'cache-control':'max-age=120'},
+                json.dumps(dict(updated=datetime.now(timezone.utc).isoformat(),
+                                type='FeatureCollection', features=[])).encode())
 
     addr = '127.0.0.1'
     server = relay.ThreadingHTTPServer((addr, 0), relay.Handler)
@@ -103,7 +105,22 @@ def exercise(tmp, nginx, mime, archive, checksum):
         get('/api/nws/active?point=0,0', 400)
         get('/api/nws/active/', 404)
         assert not requests
-        assert int(get(route, 200)['Age']) >= 9
+        first = get(route, 200)
+        assert int(first['Age']) >= 9
+        for listener, kind in [(server.server_port,'application/json'),(port,'application/geo+json')]:
+            conn = http.client.HTTPConnection(addr, listener, timeout=4)
+            conn.request('GET', route, headers={'X-Portal-Consumer':'display'})
+            response = conn.getresponse()
+            assert response.status == 200 and response.getheader('X-Portal-Relay') == '1'
+            assert response.getheader('Content-Type') == kind
+            assert response.getheader('X-Portal-Acquired') == first['X-Portal-Acquired']
+            assert int(response.getheader('Age')) >= int(first['Age'])
+            data = json.loads(response.read())
+            if listener == port:
+                assert data['type'] == 'FeatureCollection'
+            else:
+                assert data['deadlines'] == {} and 'features' not in data
+            conn.close()
         browsers(port, 'No active alerts')
         assert requests == [point]
         server.shutdown()

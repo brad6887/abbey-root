@@ -7,11 +7,11 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime
 from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from alert_state import reduce_alerts
 from release import point
 
 LOCATION = Path('/srv/glass-onion/current/location.json')
@@ -51,8 +51,52 @@ def fetch(coords):
 def date(value, fallback):
     try:
         return parsedate_to_datetime(value).timestamp()
-    except (ValueError, TypeError, OverflowError):
+    except (ValueError, TypeError, OverflowError, OSError):
         return fallback
+
+
+def lifetime(headers, start, now):
+    """Compute Age origin, permitted reuse, acquisition gate and live delivery cap."""
+    age = headers.get('age', '0')
+    sent = date(headers.get('date'), None)
+    valid = bool(re.fullmatch(r'[0-9]{1,12}', age))
+    origin = min(start-int(age) if valid else start, sent if sent is not None else start)
+    if 'date' in headers and (sent is None or sent > now + 1):
+        valid = False
+    policy = headers.get('cache-control', '').lower()
+    limits = {}
+    reusable = '*' not in headers.get('vary', '')
+    for part in policy.split(','):
+        key, _, value = part.strip().partition('=')
+        key = key.strip()
+        if key in ('private', 'no-store', 'no-cache'):
+            reusable = False
+        if key in ('s-maxage', 'max-age'):
+            if key in limits or not re.fullmatch(r'[0-9]{1,12}|"[0-9]{1,12}"', value.strip()):
+                reusable = False
+            else:
+                limits[key] = int(value.strip().strip('"'))
+    ttl = limits.get('s-maxage', limits.get('max-age'))
+    expires = origin+ttl if ttl is not None else None
+    if ttl is None and 'expires' in headers:
+        absolute = date(headers['expires'], None)
+        if absolute is not None:
+            expires = origin + (absolute - (sent if sent is not None else start))
+        else:
+            reusable = False
+    retry = headers.get('retry-after', '')
+    after = now+int(retry) if re.fullmatch(r'[0-9]{1,12}', retry) else date(retry, 0)
+    deadline = max(start+60, after, expires or 0)
+    # A malformed or absent lifetime never grants heuristic reuse.
+    if expires is not None and expires <= now:
+        reusable = False
+        # Zero lifetime permits immediate processing, never a cache hit.
+        if ttl != 0 or age != '0':
+            valid = False
+    delivery = expires if reusable and expires is not None else now+8
+    if expires is not None and expires > now:
+        delivery = min(delivery, expires)
+    return origin, expires if reusable else None, deadline, valid, delivery
 
 
 class Gate:
@@ -61,6 +105,14 @@ class Gate:
         self.lock = threading.Lock()
         self.until = float(path.read_text()) if path.exists() else 0
         self.cached = None
+        self.point = None
+        self.updated = 0
+        self.decision = None
+        self.browser_due = None
+        self.notice = None
+        self.last_notice_error = None
+        self.notice_pending = False
+        self.last_log = {}
 
     def reserve(self, deadline):
         tmp = self.path.with_suffix('.new')
@@ -73,50 +125,96 @@ class Gate:
         self.reserve(start+60)
         code, h, body = self.request(coords)
         now = self.clock()
-        retry = h.get('retry-after', '')
-        deadline = now+int(retry) if retry.isdecimal() else date(retry, 0)
-        policy = h.get('cache-control', '').lower()
-        sent = date(h.get('date', ''), start)
-        age = h.get('age', '0')
-        origin = min(sent, start-int(age)) if age.isdecimal() else start
-        limits = {key: int(v) for key, v in re.findall(
-            r'(?:^|,)\s*(s-maxage|max-age)\s*=\s*"?(\d+)', policy)}
-        ttl = limits.get('s-maxage', limits.get('max-age'))
-        expires = origin+ttl if ttl is not None else date(h.get('expires', ''), self.until)
-        # No reuse past freshness, even if the upstream gate lasts longer.
-        self.reserve(max(self.until, deadline, expires))
+        origin, expires, deadline, valid, delivery = lifetime(h, start, now)
+        self.reserve(deadline)
         if code != 200:
-            return code if 400 <= code <= 599 else 502, b'', now
-        if not age.isdecimal() or 'json' not in h.get('content-type', '').lower() or len(body) > LIMIT:
+            reason = 'upstream-limit' if code == 429 else 'upstream-error'
+            if code == 503 and not h:
+                reason = 'connection-failed'
+            return (code if 400 <= code <= 599 else 502, b'', now), reason
+        if (not valid or now < start or now-origin > 120 or
+                'json' not in h.get('content-type', '').lower() or len(body) > LIMIT):
             raise ValueError()
-        data = json.loads(body.decode())
-        if data['type'] != 'FeatureCollection' or not isinstance(data['features'], list):
+        updated, deadlines = reduce_alerts(json.loads(body.decode()), now, self.updated)
+        # Live application decision, never a second representation of the bulletin.
+        # Do not retain message bodies, IDs or instructions in the display channel.
+        valid_to = min(origin+120, updated+180, max(now+65, expires or 0))
+        if valid_to <= now:
             raise ValueError()
-        updated = datetime.fromisoformat(data['updated'].replace('Z', '+00:00'))
-        if updated.tzinfo is None:
-            raise ValueError()
+        self.updated = updated
+        self.decision = dict(version=1, acquired=now, origin=origin, updated=updated,
+                             valid_to=valid_to, deadlines=deadlines,
+                             wake_by=min(valid_to, delivery))
         reply = (200, body, origin)
-        if not re.search('no-store|private|no-cache', policy):
-            self.cached = coords, reply, expires
-        return reply
+        if expires is not None and expires > now:
+            self.cached = coords, reply, min(expires, valid_to), now
+        return reply, 'acquired'
 
-    def get(self, coords):
+    def get(self, coords, consumer='browser', detail=None):
         with self.lock:
             now = self.clock()
-            if now >= self.until:
+            if coords != self.point:
+                self.notice_pending = self.point is not None or self.until > 0
+                self.point, self.updated = coords, 0
+                self.cached = self.decision = self.browser_due = None
+            display = consumer == 'display'
+            decision = self.decision
+            available = decision and decision['acquired'] <= now < decision['valid_to']
+            # For coincident ticks give the already expected page request a
+            # small grace window. No reservations, blocked threads or sleeps.
+            due = self.browser_due
+            page_expected = due is not None and now <= due+4
+            if display and available and (now < self.until or page_expected):
+                reply, reason = (200, b'', decision['origin']), 'decision'
+            elif display and now >= self.until and page_expected:
+                # A non-reusable browser response is due. Never label expired
+                # information current while waiting for that acquisition.
+                reply, reason = (429, b'', now), 'local-gate'
+            elif now >= self.until:
+                self.decision = None
+                self.browser_due = None
                 try:
-                    reply = self.load(coords, now)
-                except (KeyError, ValueError, TypeError, AttributeError, OverflowError, OSError):
-                    reply = 502, b'', now
+                    reply, reason = self.load(coords, now)
+                except (KeyError, ValueError, TypeError, AttributeError, OverflowError,
+                        OSError, RecursionError):
+                    reply, reason = (502, b'', now), 'invalid-response'
                 if reply[0] != 200:
-                    self.cached = coords, reply, self.until
-            elif self.cached and self.cached[0] == coords and self.cached[2] > now:
+                    self.notice_pending = True
+                    self.cached = coords, reply, self.until, now
+                elif self.notice is not None:
+                    previous = decision['deadlines'] if decision else {}
+                    if self.notice_pending or previous != self.decision['deadlines'] or (
+                            not display and self.decision['deadlines']):
+                        try:
+                            self.notice.write_bytes(b'')
+                            self.notice_pending = False
+                        except OSError:
+                            self.notice_pending = True
+                            if self.last_notice_error is None or now-self.last_notice_error >= 900:
+                                print('notice unavailable', flush=True)
+                                self.last_notice_error = now
+            elif self.cached and self.cached[3] <= now < self.cached[2]:
                 reply = self.cached[1]
+                reason = 'shared' if reply[0] == 200 else 'cached-error'
             else:
+                reason = 'expired' if self.cached else 'local-gate'
                 reply = 429, b'', now
             code, body, origin = reply
-            now = self.clock()
-            return code, body, max(0, math.ceil(now-origin)), max(1, math.ceil(self.until-now))
+            current = self.clock()
+            age = max(0, math.ceil(current-origin))
+            retry = max(1, math.ceil(self.until-current))
+            if not display:
+                self.browser_due = min(self.until+61, max(now+60, current+retry))
+            if display and code == 200:
+                if not self.decision or not self.decision['acquired'] <= current < self.decision['valid_to']:
+                    code, body, reason = 429, b'', 'expired'
+                else:
+                    body = json.dumps(self.decision, allow_nan=False).encode()
+            if detail is not None:
+                detail.update(source=reason)
+                if code == 200:
+                    detail['acquired'] = self.decision['acquired']
+            return code, body, age, retry
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -138,12 +236,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != ROUTE+coords:
             self.send_error(400)
             return
-        code, body, age, retry = self.server.gate.get(coords)
+        consumer = 'display' if self.headers.get('X-Portal-Consumer') == 'display' else 'browser'
+        detail = {}
+        gate = self.server.gate
+        code, body, age, retry = gate.get(coords, consumer, detail)
+        source = detail['source']
+        with gate.lock:
+            previous, logged = gate.last_log.get(consumer, (None, 0))
+            now = time.monotonic()
+            if previous != (source, code) or now-logged >= 900:
+                print(f'{consumer} {source} HTTP {code} age={age} retry={retry}', flush=True)
+                gate.last_log[consumer] = (source, code), now
         self.send_response(code)
+        self.send_header('X-Portal-Source', source)
+        if code == 200:
+            self.send_header('X-Portal-Acquired', str(detail['acquired']))
         self.send_header('Age', str(age))
         self.send_header('Retry-After', str(retry))
         self.send_header('Cache-Control', 'no-store')
-        self.send_header('Content-Type', 'application/geo+json')
+        self.send_header('Content-Type', 'application/json' if consumer == 'display'
+                         else 'application/geo+json')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -155,4 +267,5 @@ if __name__ == '__main__':
     else:
         server = ThreadingHTTPServer(('127.0.0.1', 18080), Handler)
         server.gate = Gate(Path('/var/lib/glass-onion-nws/next'))
+        server.gate.notice = server.gate.path.with_name('notice')
         server.serve_forever()

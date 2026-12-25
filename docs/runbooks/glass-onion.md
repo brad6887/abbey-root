@@ -192,7 +192,8 @@ repeat status. Application rollback does not downgrade nginx or systemd units.
 ## Isolated verification
 
 Run python3 -B tests/test-portal.py for deterministic release and relay
-tests. On Ubuntu Dev select the application's pinned Node through nvm.
+tests and python3 -B tests/test-alert-sharing.py for multi-reader timing.
+On Ubuntu Dev select the application's pinned Node through nvm.
 Pass a disposable nginx binary, its mime.types, the ZIP and approved SHA
 to python3 -B tests/portal-http.py. This uses ephemeral loopback ports,
 a mocked upstream and one browser at a time. On Rocky after retrieval use
@@ -200,3 +201,51 @@ ANSIBLE_HOST_KEY_CHECKING=True python3 tests/portal-controller.py with
 the release ID, revision and digest as positional arguments. It redirects
 tasks to a local temporary fixture, disables provisioning and replaces only
 the host health gate. Run python3 tests/test-enrollment.py separately.
+
+
+## Shared alert acquisition acceptance
+
+Future procedure only. Require reviewed passing fixtures and explicit
+authorization. Keep the display timer disabled with the gate absent.
+Record the known-good Abbey revision, runtime hashes, current release and
+portal health. Preserve the production deadline file. Do not clear it to
+force a refresh. On Rocky use the strict, single-host portal commands
+above for status, provision preview and approved provisioning only.
+Portal provisioning can restart both hosting services when tools change.
+It does not require a frontend release. Confirm loopback listeners, HTTP
+200, browser rendering and recovery after the saved gate opens.
+
+Then use the [display operations guide](glass-onion-display.md) to preview
+and provision the matching consumer while disarmed. Confirm alert_state.py
+is installed before the display role. A mixed-version display must stay
+disarmed. Check the timer dependency, gated path and empty notice location.
+Do not touch the marker to force a production event. Check installed hashes
+and repeat convergence. With separate activation approval capture ten
+consecutive samples and an extended window spanning several refreshes.
+Compare both consumers' acquisition source, age, retry and success times
+with the service journal. Check in-browser alert freshness without
+forcing refresh. No independent endpoint polling or live simulations.
+Reject persistent unavailability, warning regression or unsafe reuse.
+Do not test display sleep while alert status is uncertain.
+
+Read sanitized transitions in the relay journal. acquired indicates a
+new upstream success, shared a permitted browser hit, decision the reduced
+local output. local-gate or expired means no usable response at this
+instant. upstream-limit means a real upstream 429. cached-error reports a
+previous failure, never a cached success. Compare invalid-response,
+connection-failed and upstream-error separately. Log lines are sampled,
+so use observer timestamps for per-cycle counts. Expected NWS latency is
+one acquisition period plus network and dispatch time when healthy.
+Longer gate deadlines, missed signals, outages or cold starts break that
+target. Require separate supervised acceptance before unattended sleep.
+
+On failure disarm through the display playbook. Confirm the path stopped
+and both path and service are inactive. With rollback approval use
+an isolated controller checkout of the recorded compatible Abbey revision
+to reprovision both roles, verify hashes and repeat service health checks.
+The older role will not remove newly introduced files. During approved
+rollback preserve the reviewed alert_state.py and abbey-display.path outside
+their install paths after checking ownership and hashes. Reload systemd
+definitions and verify the old timer no longer wants the path. Never clear
+the saved acquisition deadline. Leave scheduling disabled. Application symlink rollback does not restore
+the hosting relay or display software. Do not alter user data or archives.

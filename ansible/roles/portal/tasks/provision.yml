@@ -63,6 +63,7 @@
       loop:
         - release.py
         - activate.py
+        - alert_state.py
         - relay.py
         - glass-onion-nws.service
         - glass-onion.service

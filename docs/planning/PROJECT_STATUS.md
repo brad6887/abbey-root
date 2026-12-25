@@ -102,10 +102,11 @@ Completed
   display on December 25, 2026. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
   passed physical acceptance including reboot, crash recovery and
   administrative escape. Two supervised reboots passed.
-  [Display management](../runbooks/glass-onion-display.md) has isolated
-  coverage only. The corrected I2C guard rejected the existing
-  kiosk grants. Provisioning, ACL verification and attended enablement
-  remain pending. Audio remains deferred.
+  [Display management](../runbooks/glass-onion-display.md) is provisioned.
+  Post-reboot ACL checks passed. The corrected sandbox delivered ten
+  consecutive scheduled hardware reads at 65. All ten alert checks
+  returned HTTP 429. Scheduling is disarmed. Shared alert decisions passed isolated tests and await
+  supervised deployment and validation. Physical override, sleep, wake and audio tests remain open.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

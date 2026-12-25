@@ -138,6 +138,142 @@ idempotency, kiosk, portal and enrollment. Optional GNOME schema fixture
 was unavailable on the development host. No corrected production files
 were deployed. See the operations guide for supervised retry gates.
 
+### Stage 3 reactivation — ten scheduled evaluations
+
+December 25, 2026, CST. Ubuntu Dev, GitHub and Rocky matched
+84a393efab855befc9690eeb0e870d5929c45fd6. Reprovisioned runtime hashes
+and rendered service matched. Kiosk bus isolation, awake state, readback
+65 and all eight adapters passed preflight. Initial warning verification
+was unavailable. The independent observer excluded the old 15:03:09 state.
+Rocky status and enable preview passed. Enable changed gate and timer only.
+Repeat enable changed zero. No manual ticks, overrides or extra weather
+queries during observation. The journal confirmed all ten start/finish pairs.
+
+Every sample had scheduled, target and hardware brightness 65, hardware_ok
+true, awake control and successful execution. Every provider observation
+was unverified (HTTP 429 rate limited). Critical was false throughout,
+which does not establish absence of warnings.
+
+| CST | Retry seconds | Elapsed ms | CPU ms | Peak MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 15:34:25 | 42 | 718.12 | 285.71 | 14.40 |
+| 15:35:25 | 42 | 747.94 | 310.72 | 14.40 |
+| 15:36:26 | 42 | 720.31 | 292.89 | 14.15 |
+| 15:37:27 | 41 | 801.69 | 374.86 | 14.36 |
+| 15:38:28 | 41 | 759.02 | 325.22 | 14.54 |
+| 15:39:29 | 41 | 752.62 | 326.12 | 14.60 |
+| 15:40:30 | 40 | 756.85 | 329.96 | 14.58 |
+| 15:41:31 | 40 | 742.49 | 313.45 | 14.24 |
+| 15:42:32 | 39 | 738.83 | 309.92 | 14.67 |
+| 15:43:33 | 39 | 746.66 | 321.21 | 14.31 |
+
+Mean duration 748.45 ms, CPU 319.01 ms and maximum peak 14.67 MiB.
+Zero of ten verified. Retry intervals fell slowly from 42 to 39 seconds,
+consistent with repeated unfavorable timing against a shared gate.
+Neither browser request times nor upstream status were independently
+observed. No automatic weather recovery occurred during the sample.
+
+Rocky disabled scheduling after the tenth evaluation. Timer disabled and
+inactive, service inactive, gate absent, no manual override, readback 65.
+Next calculated anchor 16:28 CST. Same Firefox process, active kiosk,
+both production services active, dashboard HTTP 200, zero failed system
+units. Administrative access and hardware restrictions remained intact.
+The observer exited and the independent recovery shell was closed.
+
+### Shared acquisition investigation
+
+The previous relay serialized requests but gave the next acquisition
+to the first caller after a persisted deadline. With no reusable response
+it returned an empty local 429. An upstream 429 and its cached error used
+the same status. The observer omitted response Age and origin. The
+application sends no browser headers through nginx and the running relay
+did not log request paths or response cache policy. Historical upstream
+headers and browser timing cannot be reconstructed. No diagnostic request
+was sent to the live weather endpoint.
+
+The observed 39–42 seconds remaining correspond to 18–21 seconds elapsed
+if the gate lasted exactly 60 seconds. A newly acquired 30-second lifetime
+with zero initial age would still allow reuse then. A shorter lifetime,
+prior age, non-reusable directives or a cached upstream limit can explain
+the misses. A 30-second lifetime at second 43 is a different scenario.
+
+### Isolated timing results and review boundary
+
+Under the committed implementation a zero-age 10-second lifetime or
+no-store reproduced exactly 42, 42, 42, 41, 41, 41, 40, 40, 39, 39 seconds
+remaining and zero display successes for ten browser acquisitions.
+A 30-second lifetime gave ten successes for each reader on the same ten
+acquisitions. The equivalent 120-second case needed five acquisitions.
+
+A provisional relay-only experiment supplied distinct reader labels in
+memory. With browser backoff and a 10-second lifetime the draft produced
+three successes per reader in six upstream requests. Browser successes
+were 245 seconds apart. That approach was rejected. The follow-up authorization permitted
+consumer and regression fixture changes. Aligning the simulated clock
+with the collection timestamp resolved all three previous portal failures.
+
+### Shared decision implementation — isolated only
+
+The relay now runs complete public CAP validation during acquisition and
+produces local event deadlines. Only reusable HTTP responses can serve
+another browser request. Display decisions preserve their acquisition,
+age origin, update and wake cutoff. An empty path notification asks the
+armed controller to recheck on event changes and recovery. See the
+[design](../architecture/GLASS_ONION_HOSTING.md#shared-alert-acquisition-review)
+and [deployment gates](../runbooks/glass-onion.md#shared-alert-acquisition-acceptance).
+No application or hardware changes.
+
+The following deterministic fixtures count successes out of attempted
+reads. Gaps are maximum seconds between successful reads per consumer,
+not a guarantee of new provider data. D is the regular display poll.
+Additional simulated path reads are identified separately.
+
+| Scenario | Upstream | Browser | D | Max gap B / D (s) |
+| --- | ---: | ---: | ---: | --- |
+| Matched ten retries, 10 s or no-store, new decision | 10 | 10/10 | 10/10 | 60 / 61 |
+| 1 h, 10 s, 30 s, no-cache or no-store, aligned or 18 s offset | 60 | 60/60 | 60/60 | 60 / 60 |
+| Same, display drifts one second per poll | 60 | 60/60 | 59/59 or 60/60 | 60 / 61 |
+| 1 h, 120 s, aligned or drifting | 30 | 30/30 | 59/59 or 60/60 | 120 / 60 or 61 |
+| 1 h concurrent calls, 10 s | 60 | 60/60 | 60/60 | 60 / 60 |
+| Display first, browser restart at +59, no-store | 60 | 59/60 | 60/60 | 60 / 60 after first miss |
+| 6 min, relay restart at +10 | 6 | 6/6 | 5/6 | 60 / 60 after restart |
+| 6 min, upstream 429 with 140 s delay | 5 | 4/5 | 3/6 | 200 / 240 |
+| 6 min, one upstream 503 | 6 | 5/6 | 5/6 | 120 / 120 |
+| Creation, update, cancellation and expiry | 5 | 5/5 | 7/7 including notices | 60 / 60 |
+
+Display first with no-store can delay the browser until its next attempt.
+Relay restart keeps the deadline but loses in-memory decisions. No
+automatic recovery claim applies to a provider that stays unavailable.
+A fixture with a warning issued 0.01 s after refresh reached the sleeping
+controller model at second 61 including a modeled one-second dispatch.
+A separate Ubuntu Dev transient path test took 20 and 21 ms to deliver
+two harmless file events. Neither measured physical monitor wake latency.
+A missed cancellation notice following an outage was found and fixed
+with a pending recheck on the next successful acquisition.
+
+Tested the unchanged release behind disposable nginx in Chromium and
+Firefox with mock weather and sequential browsers. Both showed no active
+alerts for a valid empty feed and unavailable after relay shutdown.
+Rocky isolated role checks covered syntax, explicit limits, idempotency,
+rollback and recovery. Ubuntu Dev exercised the ACL and service sandbox
+fixtures. The optional GNOME schema fixture was absent.
+
+### Mixed CAP collections during final review
+
+An isolated Actual Tornado Warning returned HTTP 200 to both consumers.
+Adding a Test or Exercise feature produced two 502 responses and no wake
+notice. The relay was rejecting the whole collection before the browser
+could filter it. No live incident was inferred from these fixtures.
+
+The corrected reducer validates all three classifications before ignoring
+excluded messages. Mixed collections now preserve actual deadlines in
+either order and send a notice. Test-only collections produce no wake.
+Only actual public updates and cancellations change referenced warnings.
+Unknown or malformed classifications produce an unavailable result and
+preserve a previously delivered warning until its verified deadline.
+All 17 shared acquisition tests passed in isolation. Production verification
+remains pending.
+
 ## Lessons Learned
 
 Installation does not revoke active seat ACLs. The controller must keep
@@ -145,12 +281,13 @@ the timer disarmed until effective denial is independently established.
 
 ## Next Steps
 
-Review the correction and separately authorize reprovisioning while disabled.
-Verify relay freshness across scheduled ticks when activation is authorized. Require verified control
-and warning status before supervised tests. Visual confirmation remains
-with Brad. Leave automation disabled pending review.
+Keep scheduling disabled. Review the reduced event protocol and path unit.
+After separate deployment approval verify both clients in a supervised
+ten-cycle test and a longer observation window. Check cold starts,
+notification delivery, timing drift, loss of connectivity and recovery.
+Brightness changes, sleep, wake and physical acceptance remain pending.
 
 ## Notes
 
-No reboot by automation, seat transition, device trigger, ACL edit,
-brightness write or power change. Only the disable action was needed.
+The relay draft exists only on Ubuntu Dev. No live changes.
+No manual hardware requests other than permitted readback.

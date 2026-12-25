@@ -1,6 +1,6 @@
 # Glass Onion display management
 
-**Glass Onion only. Hardware policy installed and verified after reboot. Scheduler disabled pending sandbox correction and supervised acceptance.** See [hardware access](#hardware-access) before [deployment review](../runbooks/glass-onion-display.md).
+**Glass Onion only. Hardware policy installed and verified after reboot. Sandbox correction accepted. Scheduler disabled pending shared warning acquisition acceptance.** See [hardware access](#hardware-access) before [deployment review](../runbooks/glass-onion-display.md).
 Only display_targets opts in. No dependence on Firefox, a controller,
 a new listener or an Internet solar service. System sleep remains disabled.
 
@@ -220,17 +220,29 @@ it as the only warning mechanism.**
 
 ### Shared relay timing and diagnosis
 
-Both clients use the same point and locked relay gate. The browser waits
-at least its poll interval, honors Retry-After and backs off on failure.
-The timer makes one local request per evaluation. The relay alone controls
-upstream TLS requests. It persists the next allowed request time, but keeps
-the response in memory only. A cacheable success is shared only until its
-upstream freshness deadline, with elapsed Age retained. The 60-second
-minimum or a longer upstream deadline can outlast reuse. During that gap
-the relay returns 429 with Retry-After. For example, a 30-second lifetime
-and a second client arriving at second 43 leave 17 seconds to wait.
-A fixed phase offset can cause repeated misses. Do not extend freshness
-or interpret a 429 as an empty collection.
+See [shared acquisition](GLASS_ONION_HOSTING.md#shared-alert-acquisition-review).
+A successful display read reports local state, with the original acquisition,
+Age origin and update time. No tick resets those clocks. Limit decisions
+to the earlier of the 120-second origin bound, 180-second collection bound
+and one poll plus five seconds from receipt (longer only when the original
+response remains explicitly reusable). A new wake requires delivery before
+the reusable deadline or, for immediate non-reusable events, within eight
+seconds of receipt, shortened by any earlier positive expiry. The active
+CAP expiration always wins. Reject late new wakes and stale or malformed
+state. An already delivered warning can keep an awake display awake during
+a failure. The next complete cancellation or expiry releases the hold.
+
+The timer wants abbey-display.path. It stops with the timer via PartOf.
+Both the path and service require the existing enablement gate. A changed
+event set, refreshed active browser alert or recovery causes the relay to
+close an empty notice file in its existing private state directory. The
+watcher requests the same serialized controller evaluation. The marker is
+only a hint. It supplies no command, identity, brightness or weather data.
+Always verify the relay again. The path has no independent upstream loop,
+new listener, sudo rule or hardware access. The timer still handles normal
+scheduling and acquisition if Firefox is absent. A path run can shift the
+next timer evaluation. Concurrent changes can coalesce. Verify actual
+dispatch latency and watcher health before relying on this mechanism.
 
 The sandbox permits loopback IPv4 and leaves the relay process descriptors
 and TCP socket table visible for peer validation. The controller compares
@@ -238,3 +250,14 @@ UTC instants against wall time after receipt. Clock skew, future timestamps
 or an older collection can invalidate a response even with a valid Age.
 The last verified warning deadline and normal schedule logic remain separate
 from the latest provider error. No secondary upstream acquisition path.
+
+
+### Post-activation acceptance
+
+After the sandbox correction, hardware succeeded in ten consecutive
+scheduled runs. None verified a weather snapshot. Keep scheduling disabled
+until [shared acquisition](GLASS_ONION_HOSTING.md#shared-alert-acquisition-review)
+is reviewed and both readers have demonstrated timely delivery. Track
+verified observation time separately from the current evaluation time.
+A healthy process, critical=false or dashboard HTTP 200 cannot establish
+that the display warning consumer received a usable collection.

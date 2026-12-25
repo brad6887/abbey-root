@@ -1,7 +1,7 @@
 """Consume only the existing point relay. Never fetch an upstream URL."""
-from datetime import datetime
 import http.client
 import json
+import math
 from pathlib import Path
 import subprocess
 import time
@@ -10,66 +10,37 @@ EVENTS = {'Tornado Warning', 'Tornado Emergency', 'Severe Thunderstorm Warning',
           'Flash Flood Warning', 'Flash Flood Emergency'}
 
 
-def stamp(value):
-    dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
-    if dt.tzinfo is None:
+def decision(data, now, allowed, previous, holding=False):
+    """Only the authenticated relay supplies this reduced local state."""
+    if (not isinstance(data, dict) or type(data.get('version')) is not int or data['version'] != 1
+            or not isinstance(data.get('deadlines'), dict)):
         raise ValueError()
-    return dt.timestamp()
-
-
-def snapshot(feed, now, allowed, previous):
-    updated = stamp(feed['updated'])
-    if (feed['type'] != 'FeatureCollection' or not isinstance(feed['features'], list)
-            or (feed.get('pagination') or {}).get('next')
-            or not 0 <= now-updated <= 180 or updated < previous):
+    acquired, origin, updated, limit = (data[k] for k in ('acquired','origin','updated','valid_to'))
+    if (not all(type(v) in (int, float) and math.isfinite(v)
+                for v in (acquired, origin, updated, limit))
+            or not origin <= acquired <= now < limit <= origin+120
+            or not previous <= updated <= acquired or now-updated > 180):
         raise ValueError()
-    messages = {}
-    for feature in feed['features']:
-        p = feature['properties']
-        kind = p['messageType']
-        if (feature['type'] != 'Feature' or p['status'] != 'Actual' or p['scope'] != 'Public'
-                or kind not in ('Alert', 'Update', 'Cancel')):
+    wake_by = data['wake_by']
+    if not (type(wake_by) in (int,float) and acquired < wake_by <= limit):
+        raise ValueError()
+    until = 0
+    for event, end in data['deadlines'].items():
+        if (not isinstance(event, str) or not event.strip() or type(end) not in (int, float)
+                or not math.isfinite(end) or end <= acquired):
             raise ValueError()
-        key = p['id']
-        sent = stamp(p['sent'])
-        refs = p['references']
-        if (not isinstance(key, str) or not key.strip() or sent > now
-                or not isinstance(refs, list) or (kind != 'Alert' and not refs)):
-            raise ValueError()
-        ids = [ref['identifier'] for ref in refs]
-        if any(not isinstance(x, str) or not x.strip() for x in ids):
-            raise ValueError()
-        end = None
-        if kind != 'Cancel':
-            if any(not isinstance(p[k], str) or not p[k].strip()
-                   for k in ('event', 'areaDesc', 'description', 'senderName')):
-                raise ValueError()
-            if (p['severity'] not in ('Extreme','Severe','Moderate','Minor','Unknown')
-                    or p['urgency'] not in ('Immediate','Expected','Future','Past','Unknown')
-                    or p['certainty'] not in ('Observed','Likely','Possible','Unlikely','Unknown')):
-                raise ValueError()
-            start, expiry = stamp(p['effective']), stamp(p['expires'])
-            if expiry <= start:
-                raise ValueError()
-            if p.get('ends') is not None:
-                expiry = min(expiry, stamp(p['ends']))
-            if p['event'] in allowed and start <= now < expiry:
-                end = expiry
-        item = (sent, ids if kind != 'Alert' else [], end)
-        if key in messages and messages[key] != item:
-            raise ValueError()
-        messages[key] = item
-    removed = {ref for key, (sent, refs, _) in messages.items() for ref in refs
-               if ref != key and ref in messages and messages[ref][0] <= sent}
-    return updated, max((end for key, (_, _, end) in messages.items()
-                         if end and key not in removed), default=0)
+        if event in allowed and end > now:
+            until = max(until, end)
+    if until and not holding and now >= wake_by:
+        raise ValueError('missed delivery window')
+    return updated, until
 
 
 class RelayFailure(ValueError):
     """Only fixed labels and bounded protocol numbers may reach status."""
 
 
-def relay(point):
+def relay(point, info):
     # Loopback alone doesn't authenticate an unprivileged high port.
     conn = http.client.HTTPConnection('127.0.0.1', 18080, timeout=10)
     stage = 'relay connection failed'
@@ -92,22 +63,29 @@ def relay(point):
                    and 'socket:['+r[9]+']' in sockets for r in rows):
             raise ValueError()
         stage = 'relay connection failed'
-        conn.request('GET', '/api/nws/active?point='+point)
+        conn.request('GET', '/api/nws/active?point='+point, headers={'X-Portal-Consumer':'display'})
         response = conn.getresponse()
         stage = 'invalid relay marker'
         if response.getheader('X-Portal-Relay') != '1':
             raise ValueError()
+        source = response.getheader('X-Portal-Source')
+        info['source'] = source if source in ('decision','acquired','local-gate','expired',
+            'cached-error','invalid-response','connection-failed','upstream-error','upstream-limit') else 'unknown'
+        info['http'] = response.status
         if response.status != 200:
             stage = f'HTTP {response.status}'
             if response.status == 429:
                 stage += ' rate limited'
             retry = response.getheader('Retry-After') or ''
             if retry.isascii() and retry.isdigit() and len(retry) <= 6:
+                info['retry'] = int(retry)
                 stage += f' retry after {int(retry)}s'
             raise ValueError()
         stage = 'invalid or expired relay age'
-        if not 0 <= int(response.getheader('Age')) <= 120:
+        age = int(response.getheader('Age'))
+        if not 0 <= age <= 120:
             raise ValueError()
+        info['age'] = age
         stage = 'invalid relay response'
         body = response.read(2000001)
         if len(body) > 2000000:
@@ -122,19 +100,26 @@ def relay(point):
 
 def warning(state, point, now, additional, fetch=relay):
     if point and point != state.get('point'):
-        state.update(point=point, updated=0, until=0)
+        state.update(point=point, updated=0, until=0, acquired=0)
+    info = {}
+    state['relay'] = info
     reason = 'invalid location'
     try:
         if not point:
             raise ValueError()
         reason = 'relay connection failed'
-        feed = fetch(point)
+        feed = fetch(point, info) if fetch is relay else fetch(point)
         reason = 'invalid or stale alert collection'
         if fetch is relay:
             now = time.time()
-        updated, until = snapshot(feed, now, EVENTS.union(additional), state['updated'])
+        holding = (state.get('critical', False) and state.get('until', 0) > now
+                   and state.get('control') == 'awake')
+        updated, until = decision(feed, now, EVENTS.union(additional), state['updated'], holding)
+        if feed['acquired'] < state.get('acquired', 0):
+            raise ValueError()
         state.pop('provider_error', None)
-        state.update(updated=updated, until=until, verified=now, provider='verified')
+        state.update(updated=updated, until=until, verified=feed['origin'],
+                     acquired=feed['acquired'], provider='verified')
     except (OSError, ValueError, KeyError, AttributeError, TypeError, OverflowError,
             subprocess.SubprocessError, http.client.HTTPException, RecursionError) as error:
         state['provider_error'] = str(error) if isinstance(error, RelayFailure) else reason

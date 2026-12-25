@@ -14,7 +14,11 @@ with tempfile.TemporaryDirectory() as tmp:
     service.write_text(unit)
     timer = service.with_suffix('.timer')
     timer.write_bytes((files/timer.name).read_bytes())
-    subprocess.run(['systemd-analyze','verify',service,timer],check=True)
+    watcher = service.with_suffix('.path')
+    watcher.write_bytes((files/watcher.name).read_bytes())
+    assert 'PartOf=abbey-display.timer' in watcher.read_text()
+    assert 'Wants=abbey-display.path' in timer.read_text()
+    subprocess.run(['systemd-analyze','verify',service,timer,watcher],check=True)
 
 # Never copy ExecStart, gate or production runtime directory into the probe.
 props = [line for line in unit.splitlines() if line.startswith(

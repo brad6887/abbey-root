@@ -14,6 +14,7 @@ sys.path[:0] = [str(ROLE/'files'), str(ROOT/'portal/files')]
 import display
 import subprocess
 import warnings_feed
+from alert_state import reduce_alerts
 import hardware
 import schedule
 from warnings_feed import warning
@@ -38,7 +39,12 @@ def message(name='Tornado Warning', key='a', kind='Alert', expiry=600):
 def check(state, *messages, offset=0, point='point', **kwargs):
     feed = dict(type='FeatureCollection', updated=iso(offset), features=list(messages))
     feed.update(kwargs)
-    return warning(state, point, NOW+offset, [], lambda _: feed)
+    def fetch(_):
+        now = NOW+offset
+        updated, deadlines = reduce_alerts(feed, now, 0)
+        return dict(version=1, acquired=now, origin=now, updated=updated,
+                    deadlines=deadlines, valid_to=now+65, wake_by=now+8)
+    return warning(state, point, NOW+offset, [], fetch)
 
 
 class Display(unittest.TestCase):
@@ -275,7 +281,8 @@ class Display(unittest.TestCase):
 
     def test_relay_transport(self):
         row = 'header\n0: 0100007F:46A0 0100007F:1234 01 - - - - - 99'
-        feed = dict(type='FeatureCollection', updated=iso(0), features=[message()])
+        feed = dict(version=1, acquired=NOW, origin=NOW, updated=NOW,
+                    deadlines={'Tornado Warning':NOW+600}, valid_to=NOW+65, wake_by=NOW+8)
         with patch('warnings_feed.http.client.HTTPConnection') as client, \
              patch('warnings_feed.subprocess.check_output', return_value=b'22') as pid, \
              patch('warnings_feed.Path.iterdir', return_value=[Path('fd')]), \
@@ -293,7 +300,7 @@ class Display(unittest.TestCase):
             self.assertTrue(warning(state, 'point', NOW, []))
             client.assert_called_once_with('127.0.0.1', 18080, timeout=10)
             self.assertIn('glass-onion-nws.service', pid.call_args.args[0])
-            conn.request.assert_called_once_with('GET', '/api/nws/active?point=point')
+            conn.request.assert_called_once_with('GET', '/api/nws/active?point=point', headers={'X-Portal-Consumer':'display'})
 
             def rejected():
                 self.assertFalse(warning({}, 'point', NOW, []))

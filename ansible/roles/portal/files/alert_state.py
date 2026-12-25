@@ -1,0 +1,67 @@
+"""Validate the complete point collection and reduce active public CAP events."""
+from datetime import datetime
+
+
+def stamp(value):
+    dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if dt.tzinfo is None:
+        raise ValueError()
+    return dt.timestamp()
+
+
+def reduce_alerts(feed, now, previous):
+    updated = stamp(feed['updated'])
+    if (feed['type'] != 'FeatureCollection' or not isinstance(feed['features'], list)
+            or (feed.get('pagination') or {}).get('next')
+            or not 0 <= now-updated <= 180 or updated < previous):
+        raise ValueError()
+    messages = {}
+    for feature in feed['features']:
+        p = feature['properties']
+        status, scope, kind = p['status'], p['scope'], p['messageType']
+        # Match the dashboard. Validate all three before excluding a message
+        # and never put excluded identifiers or references in the CAP graph.
+        if (feature['type'] != 'Feature'
+                or status not in ('Actual', 'Test', 'Exercise', 'System', 'Draft')
+                or scope not in ('Public', 'Private', 'Restricted')
+                or kind not in ('Alert', 'Update', 'Cancel', 'Ack', 'Error')):
+            raise ValueError()
+        if status != 'Actual' or scope != 'Public' or kind in ('Ack', 'Error'):
+            continue
+        key = p['id']
+        sent = stamp(p['sent'])
+        refs = p['references']
+        if (not isinstance(key, str) or not key.strip() or sent > now
+                or not isinstance(refs, list) or (kind != 'Alert' and not refs)):
+            raise ValueError()
+        ids = [ref['identifier'] for ref in refs]
+        if any(not isinstance(x, str) or not x.strip() for x in ids):
+            raise ValueError()
+        alert = None
+        if kind != 'Cancel':
+            if any(not isinstance(p[k], str) or not p[k].strip()
+                   for k in ('event', 'areaDesc', 'description', 'senderName')):
+                raise ValueError()
+            if (p['severity'] not in ('Extreme','Severe','Moderate','Minor','Unknown')
+                    or p['urgency'] not in ('Immediate','Expected','Future','Past','Unknown')
+                    or p['certainty'] not in ('Observed','Likely','Possible','Unlikely','Unknown')):
+                raise ValueError()
+            start, expiry = stamp(p['effective']), stamp(p['expires'])
+            if expiry <= start:
+                raise ValueError()
+            if p.get('ends') is not None:
+                expiry = min(expiry, stamp(p['ends']))
+            if start <= now < expiry:
+                alert = p['event'], expiry
+        item = (sent, ids if kind != 'Alert' else [], alert)
+        if key in messages and messages[key] != item:
+            raise ValueError()
+        messages[key] = item
+    removed = {ref for key, (sent, refs, _) in messages.items() for ref in refs
+               if ref != key and ref in messages and messages[ref][0] <= sent}
+    deadlines = {}
+    for key, (_, _, alert) in messages.items():
+        if alert and key not in removed:
+            event, end = alert
+            deadlines[event] = max(end, deadlines.get(event, 0))
+    return updated, deadlines
