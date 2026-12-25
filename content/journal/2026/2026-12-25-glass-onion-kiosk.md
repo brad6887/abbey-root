@@ -29,3 +29,14 @@ stay out of the way when someone deliberately exits to do maintenance.
 
 - Test the real keyboard shortcut and startup sequence in an attended
   installation. The production desktop remains unchanged for now.
+
+## Physical acceptance
+
+The display came back in portrait after restart and stayed awake through
+a quarter hour of idle time. After a forced browser exit the dashboard
+returned in fifteen seconds. The first recovery offered to restore a
+session. The second was quiet. The exit shortcut brought back the login
+screen and waited for authentication.
+
+The login screen had its own idea of which way was up. Giving it the
+same portrait layout as the desktop fixed that last turn sideways.

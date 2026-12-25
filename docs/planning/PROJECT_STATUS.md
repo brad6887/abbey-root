@@ -100,8 +100,9 @@ Completed
 - [Glass Onion](../reference/GLASS_ONION.md) serves its first production
   release locally. Automated checks passed and Brad accepted the production
   display on December 25, 2026. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
-  has isolated coverage. Deployment, graphical acceptance, reboot
-  verification and audio integration remain open.
+  passed physical acceptance including reboot, crash recovery and
+  administrative escape. Intelligent display management is next for Glass
+  Onion. Audio integration remains deferred.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

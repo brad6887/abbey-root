@@ -18,7 +18,7 @@ and firewall services.
   boundary against other local users.
 - The host needs nginx, systemd, Python's standard library and system CA
   certificates. There is no Node runtime, application database, Git access
-  or additional framework on the target. The kiosk remains separate work.
+  or additional framework on the target. Kiosk provisioning is independent.
 
 ## Alert relay contract
 
@@ -61,13 +61,11 @@ Budget roughly 1 MiB for three releases at the reviewed build size plus
 package space, transfer and staging. Allow tens of MiB for local services
 and a larger allowance for browser rendering. The relay caps response
 bodies at 2 MB, tasks at 32 and service memory at 128 MiB. The [first deployment record](../session-updates/2026-12-25-glass-onion-first-production.md)
-includes measured usage and listener checks. Validate restart behavior at
-the next approved reboot. Kiosk recovery remains separate work.
+includes measured usage and listener checks. Both services survived the supervised reboot.
 
 ## Graphical kiosk
 
-The [kiosk workflow](../runbooks/glass-onion-kiosk.md) is prepared for
-review. It has not been applied. Inventory group `kiosk_targets` and a
+The [kiosk workflow](../runbooks/glass-onion-kiosk.md) passed physical acceptance. Inventory group `kiosk_targets` and a
 single named limit authorize this separate play. The release workflow never
 enables a desktop. No kiosk credentials, controller keys or hardware
 permissions are required.
@@ -77,7 +75,7 @@ permissions are required.
 The target uses Ubuntu Desktop 26.04.1, GNOME Shell 50.1, GDM 50.3,
 systemd 259 and the Ubuntu Wayland session. GDM's installed autologin PAM
 stack permits the dedicated non-root identity subject to normal account
-checks. Test locked-password autologin physically before relying on it.
+checks. Locked-password autologin succeeded.
 Do not relax PAM or unlock the account to solve a failure.
 
 A locked password alone cannot exclude SSH keys. Provision adds an
@@ -104,7 +102,9 @@ on this once-per-manager behavior. Disable for persistent maintenance.
 Provision validates the actual single-display Mutter XML on the target,
 including the transform, mode and monitor identity. The file passes
 directly to the kiosk UID through standard input. It never travels to the
-controller. The display is applied to the user session, not the greeter.
+controller. Provision also checks the seat greeter independently using
+the same validated bytes and the seat configuration directory’s current
+owner and group. See [maintenance](../runbooks/glass-onion-kiosk.md#greeter-and-browser-maintenance).
 A private session bus and dconf writes as the kiosk UID isolate idle,
 screensaver, power, welcome and media-key settings. First-login and
 upgrade markers match the installed GNOME initial setup unit conditions.
@@ -124,7 +124,7 @@ controls presentation. It does not secure a physical console against a
 person with a keyboard. The GNOME global shortcut stops supervision
 before requesting logout. No current GNOME binding matched the chord.
 [Firefox's Web Console](https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly)
-uses Ctrl+Shift+K without Alt. Test delivery with the real window focused.
+uses Ctrl+Shift+K without Alt. Brad verified exit and authenticated re-entry.
 
 ### Future display policy
 

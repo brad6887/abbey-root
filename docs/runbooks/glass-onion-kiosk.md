@@ -1,6 +1,6 @@
 # Glass Onion kiosk operations
 
-**Pending deployment approval.** The accepted application already runs
+**Stages 1–5 physically accepted.** The accepted application already runs
 locally. Kiosk provisioning and enablement are separate changes. This
 procedure does not deploy the application or restart GDM.
 
@@ -138,6 +138,32 @@ sudo loginctl terminate-user glass-kiosk
 Do not terminate any user if the dedicated identity cannot be verified.
 The restored configuration takes effect on the next GDM start. Repeat
 provision and enable with the kiosk logged out before deliberately resuming.
+
+## Greeter and browser maintenance
+
+On a separately authorized provision with the kiosk logged out, the role
+checks /var/lib/gdm3/seat0/config/monitors.xml against the validated
+administrator file entirely on the host. The seat directory must exist.
+Check mode reports a match or proposed installation in the plan. As with
+other preflight checks, its task change count stays zero. Provision adopts
+a matching private file unchanged or creates a missing file with mode 0600
+and the directory’s current UID and GID. Never record serials in logs.
+
+Stop on drift, unsafe links, partial writes or unexpected permissions.
+Inspect locally, preserve the existing file in a root-only backup and
+resolve the conflict before retrying. To undo a new installation, verify
+it still matches the source and move only that newly created file aside.
+Restore any operator backup with the current directory ownership and 0600.
+Leave an adopted file in place. Disable and recover restore custom.conf
+and leave the portrait layout intact. Observe at the next planned greeter.
+
+Firefox Snap 154.0-1 ships SessionWindowUI.sys.mjs. Its
+maybeShowRestoreSessionInfoBar returns for counts of 2 or more. The
+managed user.js initializes browser.startup.couldRestoreSession.count
+to 2 to skip only the restore suggestion. Provision before re-enabling
+after upgrading the role. Preserve prefs.js and site storage. Recheck the
+guard after browser upgrades. The existing profile reached 2 naturally.
+Test first crash recovery separately on a disposable fresh profile.
 
 ## Physical acceptance checklist
 

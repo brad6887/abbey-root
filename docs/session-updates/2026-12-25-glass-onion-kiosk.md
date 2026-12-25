@@ -81,3 +81,29 @@ Fresh administrator connections and Ansible escalation succeeded. The
 [access check](../architecture/GLASS_ONION_HOSTING.md#session-and-identity)
 now recognizes that result. Resume with status and provision check mode
 before provisioning the existing identity. Automatic login remains off.
+
+## Stages 1–5 accepted — December 25, 2026
+
+After the sudo correction, provisioning resumed with the same locked account.
+Provision and enable both converged with zero changes on repeat. Fresh SSH
+and privileged Ansible access worked. GDM's original file was backed up.
+Brad physically accepted the following on the mounted display.
+
+- Automatic graphical login as glass-kiosk started full-screen Firefox in
+  portrait and rendered the production dashboard. Both production services
+  survived reboot. Administrative SSH remained available.
+- The display did not blank during 15 minutes unattended.
+- Forced termination recovered after 15 seconds with a previous-session
+  suggestion. A second forced termination recovered without prompts.
+- Ctrl+Alt+Shift+K exited to GDM without immediate re-entry. Normal
+  authenticated bcooke graphical login succeeded.
+- The greeter initially used landscape. Brad installed the administrator's
+  validated layout using the seat directory owner and group and mode 0600.
+  After logout he verified portrait at GDM.
+
+Read-only checks confirmed the matching greeter file, masked vendor nginx,
+loopback listeners and Firefox counter value 2. The [refinements](../runbooks/glass-onion-kiosk.md#greeter-and-browser-maintenance)
+passed isolated tests. Read-only provision check mode on the host reported
+“Greeter layout matches” with zero changes. No live refinements were
+applied. Fresh-profile suggestion suppression awaits
+a separate test. Intelligent display management is the next planned session.

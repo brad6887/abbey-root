@@ -2,7 +2,7 @@
 
 Glass Onion is a dedicated household information portal. The HP desktop runs
 under the desk with an active Ubuntu graphical session. The independent application
-serves the dashboard, weather and visual alerts locally. No kiosk is configured.
+serves the dashboard, weather and visual alerts locally. Firefox runs in kiosk mode.
 Open [the production display](http://127.0.0.1:8080/) in Firefox on this host.
 
 Calendar, tasks, lab health, plant monitoring,
@@ -34,7 +34,7 @@ Brad also accepted the production application on this display on December 25,
 LG FHD, native 1920 × 1080 at 60 Hz, scale 1 and rotation `right`.
 Use the existing administrator layout as the on-host source.
 This is the sole `kiosk_targets` member. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
-awaits deployment approval. Audio and scheduled display management remain
+passed physical acceptance. Audio and scheduled display management remain
 deferred.
 A Yealink SP92 USB speakerphone without the Bluetooth dongle is planned.
 

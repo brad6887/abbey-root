@@ -51,6 +51,36 @@ class Kiosk(unittest.TestCase):
         with self.assertRaises(ValueError):
             control.monitor(SCREEN.replace(b'</monitors>', b'<configuration/></monitors>'))
 
+    def test_greeter(self):
+        target = self.home/'monitors.xml'
+        with redirect_stdout(StringIO()) as log:
+            control.greeter(SCREEN, False, self.home)
+            self.assertFalse(target.exists())
+            with patch('control.os.fchown', wraps=os.fchown) as chown:
+                control.greeter(SCREEN, True, self.home)
+                self.assertEqual(chown.call_args.args[1:], (self.home.stat().st_uid,
+                                                          self.home.stat().st_gid))
+            self.assertEqual(target.read_bytes(), SCREEN)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+            before = target.stat().st_ctime_ns
+            control.greeter(SCREEN, True, self.home)
+            self.assertEqual(target.stat().st_ctime_ns, before)
+            self.assertEqual(log.getvalue().splitlines().count('changed'), 1)
+            self.assertNotIn('fixture', log.getvalue())
+            target.chmod(0o644)
+            with self.assertRaises(ValueError):
+                control.greeter(SCREEN, True, self.home)
+            target.chmod(0o600)
+            target.write_bytes(b'other')
+            for apply in (False, True):
+                with self.assertRaises(ValueError):
+                    control.greeter(SCREEN, apply, self.home)
+            self.assertEqual(target.read_bytes(), b'other')
+            target.unlink()
+            target.symlink_to(self.tools/'user.js')
+            with self.assertRaises(OSError):
+                control.greeter(SCREEN, True, self.home)
+
     def test_gdm_lifecycle(self):
         path = self.home/'custom.conf'
         path.write_bytes(ORIGINAL)
@@ -147,9 +177,16 @@ class Kiosk(unittest.TestCase):
         def write(args, **kwargs):
             settings[tuple(args[2:4])] = args[4]
         with patch('profile.subprocess.check_output', read), patch('profile.subprocess.run', write):
+            firefox = self.home/'snap/firefox/common/abbey-kiosk'
+            firefox.mkdir(parents=True)
+            storage = firefox/'prefs.js'
+            storage.write_bytes(b'persistent')
             self.assertTrue(profile.configure(self.home, self.tools, SCREEN, True))
             self.assertFalse(profile.configure(self.home, self.tools, SCREEN, True))
             self.assertFalse(profile.configure(self.home, self.tools, SCREEN, False))
+            self.assertEqual(storage.read_bytes(), b'persistent')
+            self.assertIn('user_pref("browser.startup.couldRestoreSession.count", 2);',
+                          (firefox/'user.js').read_text().splitlines())
             self.assertEqual(settings[profile.KEY, 'binding'], "'<Control><Alt><Shift>k'")
             self.assertEqual(settings['org.gnome.desktop.session','idle-delay'], 'uint32 0')
             self.assertEqual(settings['org.gnome.desktop.screensaver','lock-enabled'], 'false')

@@ -6,6 +6,7 @@ from pathlib import Path
 import pwd
 import re
 import subprocess
+import stat
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -41,6 +42,44 @@ def monitor(data):
             and float(logical.findtext('monitor/mode/rate')) == 60
             and logical.findtext('monitor/monitorspec/serial'), 'Monitor mismatch')
     return data
+
+
+def greeter(display, apply, directory=Path('/var/lib/gdm3/seat0/config')):
+    # Pin the greeter directory. Never follow a greeter-controlled symlink
+    # or replace an existing file, even if another writer races provisioning.
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open('/', flags)
+    try:
+        for part in directory.parts[1:]:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        owner = os.fstat(fd)
+        name = 'monitors.xml'
+        try:
+            source = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        except FileNotFoundError:
+            if not apply:
+                print('Greeter layout would be installed')
+                return
+            source = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fd)
+            with os.fdopen(source, 'wb') as out:
+                out.write(display)
+                out.flush()
+                os.fchmod(source, 0o600)
+                os.fchown(source, owner.st_uid, owner.st_gid)
+            print('changed')
+            return
+        with os.fdopen(source, 'rb') as current:
+            info = os.fstat(source)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                    and stat.S_IMODE(info.st_mode) == 0o600
+                    and (info.st_uid, info.st_gid) == (owner.st_uid, owner.st_gid)
+                    and current.read(len(display)+1) == display,
+                    'Unexpected greeter layout or permissions: review locally')
+        print('Greeter layout matches')
+    finally:
+        os.close(fd)
 
 
 def daemon(data):
@@ -213,6 +252,8 @@ def main(action, mode, source):
                     and not tool.stat().st_mode & 0o022, 'Invalid managed tool')
         subprocess.run(['systemctl', 'is-active', '--quiet', 'glass-onion.service'], check=True)
     transaction(action, False)
+    if action == 'provision':
+        greeter(display, apply)
     if apply:
         require(account is not None, 'Missing user')
         setup(account, action, display)

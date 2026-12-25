@@ -11,3 +11,4 @@ user_pref("browser.tabs.warnOnClose", false);
 user_pref("browser.warnOnQuitShortcut", false);
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("signon.rememberSignons", false);
+user_pref("browser.startup.couldRestoreSession.count", 2);
