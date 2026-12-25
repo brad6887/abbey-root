@@ -1,0 +1,11 @@
+[Unit]
+Description=Evaluate Glass Onion display every minute
+
+[Timer]
+OnActiveSec=3s
+OnUnitActiveSec=60s
+AccuracySec=1s
+Unit=abbey-display.service
+
+[Install]
+WantedBy=timers.target

@@ -8,6 +8,7 @@ Generated automatically by Ansible.
 |----------|-------------|
 | common.yml | Applies common configuration to baseline_targets. |
 | contributor.yml | No documentation found |
+| display.yml | Manages explicitly enrolled kiosk displays independently of browser startup. |
 | docker.yml | Installs and configures Docker on Docker-capable hosts. |
 | docs.yml | Generates Abbey Root project documentation. |
 | facts.yml | Gathers and displays Ansible facts from managed hosts. |
@@ -44,6 +45,7 @@ Generated automatically by Ansible.
 | labtest | Deploys an Ansible-managed nginx test container. |
 | motd | Manages the message of the day shown after login. |
 | portal | Manages dedicated loopback nginx, the NWS relay and verified local releases. |
+| portal_display | Schedules kiosk monitor power, brightness and warning wake. |
 | portal_kiosk | Configures a dedicated GNOME Wayland session and supervised Firefox Snap. |
 | sensor | Configures Abbey environmental sensor nodes for USB serial sensors. |
 | static_site_host | Configures internal Rocky Linux hosts for static website hosting with native |

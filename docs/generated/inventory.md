@@ -21,6 +21,10 @@ Generated automatically by Ansible.
 - sites01
 - ubuntu-dev01
 
+### display_targets
+
+- glass-onion
+
 ### edge_services
 
 - edge01

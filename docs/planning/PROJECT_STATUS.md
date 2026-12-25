@@ -101,8 +101,11 @@ Completed
   release locally. Automated checks passed and Brad accepted the production
   display on December 25, 2026. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
   passed physical acceptance including reboot, crash recovery and
-  administrative escape. Intelligent display management is next for Glass
-  Onion. Audio integration remains deferred.
+  administrative escape. Two supervised reboots passed.
+  [Display management](../runbooks/glass-onion-display.md) has isolated
+  coverage only. The corrected I2C guard rejected the existing
+  kiosk grants. Provisioning, ACL verification and attended enablement
+  remain pending. Audio remains deferred.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

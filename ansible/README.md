@@ -66,6 +66,7 @@ against a controller operator running arbitrary commands.
 | `baseline_targets` | Common packages, shell, time and banners in both baseline plays. The site play also manages DNS. |
 | `kiosk_targets` | Separate [graphical kiosk](../docs/runbooks/glass-onion-kiosk.md) actions for one named target. Does not deploy releases or enroll hosts in other workflows. |
 | `portal_deployment_targets` | Dedicated [portal hosting and release management](../docs/runbooks/glass-onion.md) with a single named target. |
+| `display_targets` | Independent [display policy](../docs/runbooks/glass-onion-display.md) for one explicitly limited host. |
 | `patch_targets` | Monthly preflight and permission to patch. Keep the ordered controller list synchronized per the [patch runbook](../docs/runbooks/linux-monthly-patching.md). |
 | `ssh_trust_members` | Mutual node public-key distribution and audit |
 | `git_sync_targets` | Git audit and sync, including GitHub host trust. The common play installs Git policy only on hosts also enrolled in the baseline. |

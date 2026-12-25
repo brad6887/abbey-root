@@ -1,0 +1,17 @@
+---
+- name: Manage Glass Onion display policy independently of the kiosk
+  hosts: display_targets
+  become: true
+  gather_facts: false
+  vars:
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=yes -o UpdateHostKeys=no"
+  pre_tasks:
+    - name: Require a single named enrolled host and strict checking
+      ansible.builtin.assert:
+        that:
+          - lookup('config', 'HOST_KEY_CHECKING') | bool
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname in groups['display_targets']
+          - display_action in ['status', 'provision', 'enable', 'disable', 'recover']
+  roles:
+    - portal_display

@@ -1,0 +1,206 @@
+---
+- name: Inspect installation
+  ansible.builtin.stat:
+    path: /opt/abbey-display
+  register: display_root
+
+- name: Reject foreign installation paths and require provisioning before activation
+  ansible.builtin.assert:
+    that:
+      - not display_root.stat.exists or (display_root.stat.isdir and display_root.stat.uid == 0 and not display_root.stat.wgrp and not display_root.stat.woth)
+      - display_root.stat.exists or display_action in ['status','provision']
+
+- name: Verify installation marker before using existing tools
+  ansible.builtin.command: /usr/bin/grep -qx 'Abbey display management' /opt/abbey-display/.managed
+  changed_when: false
+  check_mode: false
+  when: display_root.stat.exists
+
+- name: Report display timer
+  ansible.builtin.command: systemctl is-active abbey-display.timer
+  changed_when: false
+  failed_when: display_timer.rc not in [0, 3, 4]
+  check_mode: false
+  register: display_timer
+
+- name: Inspect dependencies before provisioning or enabling
+  ansible.builtin.shell: |
+    set -eu
+    test -f /opt/glass-onion/release.py
+    test -f /srv/glass-onion/current/location.json
+    test -x /usr/bin/busctl
+    id glass-kiosk >/dev/null
+    if getent passwd abbey-ddc >/dev/null; then
+      test "$(getent passwd abbey-ddc | cut -d: -f5-7)" = "Abbey display helper:/nonexistent:/usr/sbin/nologin"
+      test "$(id -u abbey-ddc)" -ne 0
+    fi
+    if ! test -d /opt/abbey-display; then
+      for file in /etc/systemd/system/abbey-display.service /etc/systemd/system/abbey-display.timer /etc/udev/rules.d/72-abbey-display.rules; do
+        test ! -e "$file"
+        test ! -L "$file"
+      done
+      ! getent passwd abbey-ddc >/dev/null || exit 1
+    fi
+  changed_when: false
+  check_mode: false
+  when: display_action in ['provision','enable']
+
+- name: Show scope
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} {{ display_action }} timer={{ display_timer.stdout }} check={{ ansible_check_mode }}"
+
+- name: Provision without starting policy
+  when: display_action == 'provision'
+  block:
+    - name: Require an inactive timer for maintenance
+      ansible.builtin.assert:
+        that: display_timer.rc != 0
+
+    - name: Ensure DDC utility is present without upgrades
+      ansible.builtin.apt:
+        name: ddcutil
+        state: present
+        update_cache: false
+        install_recommends: false
+        fail_on_autoremove: true
+
+    - name: Prepare dedicated non-login DDC identity without persistent I2C membership
+      ansible.builtin.user:
+        name: abbey-ddc
+        comment: Abbey display helper
+        system: true
+        create_home: false
+        home: /nonexistent
+        shell: /usr/sbin/nologin
+        password_lock: true
+        groups: ""
+        append: false
+
+    - name: Prepare protected directory
+      ansible.builtin.file:
+        path: /opt/abbey-display
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Install runtime and policy
+      when: not ansible_check_mode or display_root.stat.exists
+      block:
+        - name: Mark managed directory
+          ansible.builtin.copy:
+            content: "Abbey display management\n"
+            dest: /opt/abbey-display/.managed
+            mode: '0644'
+            owner: root
+            group: root
+
+        - name: Install isolated runtime
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: "/opt/abbey-display/{{ item }}"
+            mode: '0644'
+            owner: root
+            group: root
+          loop: [display.py, hardware.py, schedule.py, warnings_feed.py]
+
+        - name: Install brightness policy
+          ansible.builtin.copy:
+            content: "{{ display_policy | to_nice_json }}\n"
+            dest: /opt/abbey-display/policy.json
+            owner: root
+            group: root
+            mode: '0644'
+
+    - name: Suppress seat-wide raw graphics bus grants at next device initialization
+      ansible.builtin.copy:
+        src: 72-abbey-display.rules
+        dest: /etc/udev/rules.d/72-abbey-display.rules
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Install independent timer and service
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: '0644'
+        owner: root
+        group: root
+      loop: [abbey-display.service, abbey-display.timer]
+      register: display_units
+
+    - name: Refresh unit definitions only
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: display_units.changed and not ansible_check_mode
+
+- name: Validate installed policy
+  ansible.builtin.command: /usr/bin/python3 -IB /opt/abbey-display/display.py validate
+  changed_when: false
+  check_mode: false
+  when: display_action == 'enable' or (display_action == 'provision' and not ansible_check_mode)
+
+- name: Require restricted hardware and active graphical kiosk before enabling
+  ansible.builtin.shell: |
+    set -eu
+    test -x /usr/bin/ddcutil
+    test -f /etc/udev/rules.d/72-abbey-display.rules
+    test -e /var/lib/abbey-kiosk/enabled
+    test "$(loginctl show-seat seat0 -p ActiveSession --value)" != ""
+    test "$(loginctl show-session "$(loginctl show-seat seat0 -p ActiveSession --value)" -p Name --value)" = glass-kiosk
+  changed_when: false
+  check_mode: false
+  when: display_action == 'enable'
+
+- name: Require proven kiosk denial on every I2C adapter
+  ansible.builtin.command:
+    argv: [/usr/sbin/runuser, -u, glass-kiosk, '--', /usr/bin/python3, -IB, '-']
+    stdin: "{{ lookup('file', role_path + '/files/check_i2c.py') }}"
+    expand_argument_vars: false
+  register: display_access
+  changed_when: false
+  failed_when: >-
+    display_access.rc != 0 or display_access.stderr != '' or
+    display_access.stdout != 'Kiosk I2C read and write denied'
+  check_mode: false
+  when: display_action == 'enable'
+
+- name: Arm evaluations
+  ansible.builtin.copy:
+    content: "enabled\n"
+    dest: /opt/abbey-display/enabled
+    owner: root
+    group: root
+    mode: '0644'
+  when: display_action == 'enable'
+
+- name: Disarm evaluations
+  ansible.builtin.file:
+    path: /opt/abbey-display/enabled
+    state: absent
+  when: display_action in ['disable','recover']
+
+- name: Manage only the display timer
+  ansible.builtin.systemd_service:
+    name: abbey-display.timer
+    enabled: "{{ display_action == 'enable' }}"
+    state: "{{ 'started' if display_action == 'enable' else 'stopped' }}"
+  when: display_action in ['enable','disable','recover']
+
+- name: Request awake daytime brightness with scheduling disabled
+  ansible.builtin.command: /usr/bin/python3 -IB /opt/abbey-display/display.py recover
+  when: display_action == 'recover' and not ansible_check_mode
+  changed_when: true
+
+- name: Read last display observation
+  ansible.builtin.command: /usr/bin/python3 -IB /opt/abbey-display/display.py status
+  when: display_action == 'status' and display_root.stat.exists
+  register: display_observation
+  changed_when: false
+  check_mode: false
+
+- name: Show observation
+  ansible.builtin.debug:
+    msg: "{{ display_observation.stdout }}"
+  when: display_action == 'status' and display_root.stat.exists

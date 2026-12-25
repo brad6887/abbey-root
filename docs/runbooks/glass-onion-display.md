@@ -1,0 +1,188 @@
+# Glass Onion display operations
+
+**Future attended procedure only.** The corrected guard rejects the current
+live grants. Obtain explicit deployment approval before provisioning.
+Do not enable until restricted permissions have been physically verified. Read the [design](../architecture/GLASS_ONION_DISPLAY.md)
+and [kiosk recovery plan](glass-onion-kiosk.md). Have a local observer,
+keyboard, monitor controls and an independent administrator SSH session.
+
+## Permission verification
+
+Review the [corrected probe](../architecture/GLASS_ONION_DISPLAY.md#enablement-guard).
+It runs before arming, including enable check mode. The role must reject
+any read or write permission. Missing or ambiguous evidence also blocks
+enablement. A successful recap alone cannot authorize hardware control.
+
+For read-only inspection on the target as an administrator, compare the
+active seat, ACLs and access checks under both accounts. These commands
+do not open the monitor or issue VCP requests.
+
+~~~bash
+loginctl show-seat seat0 -p ActiveSession
+getfacl -p /dev/i2c-*
+for account in glass-kiosk bcooke; do
+  echo "$account"
+  sudo runuser -u "$account" -- python3 -IB -c '
+import glob, os
+nodes = sorted(glob.glob("/dev/i2c-*"))
+if not nodes:
+    raise SystemExit("No adapters found")
+for node in nodes:
+    print(node, "read", os.access(node, os.R_OK), "write", os.access(node, os.W_OK))'
+done
+~~~
+
+After an authorized clean initialization compare with the pre-change
+table. Stop if either desktop gains unexpected access. Repeat under both
+active seats, after a reboot and on reconnect. Check the current adapter
+mapping rather than assuming a stable bus number. Verify a privileged
+brightness read separately during hardware acceptance.
+
+### Repeatable development checks
+
+On Ubuntu Dev run from the repository root. The ACL case uses the Linux
+POSIX ACL xattr on a temporary regular file owned by the test runner and
+requires existing noninteractive sudo to run a read-only subprocess as
+nobody. Run under the normal developer account. Do not change sudoers or
+substitute a real device. No attached monitor or network response is needed.
+
+~~~bash
+python3 -B tests/test-display-access.py
+python3 -B tests/test-display.py
+~~~
+
+## First deployment
+
+After review and synchronization use Bash on Rocky. Stop on unexpected output.
+
+~~~bash
+cd /home/bcooke/git/abbey-root/ansible
+export ANSIBLE_HOST_KEY_CHECKING=True
+panel=(ansible-playbook playbooks/display.yml --limit glass-onion)
+"${panel[@]}" --list-hosts
+"${panel[@]}" -e display_action=status
+"${panel[@]}" -e display_action=provision --check
+~~~
+
+Confirm the single target, approved hardware, no unmanaged paths and no
+package upgrade. Review loss of automatic raw graphics bus access for all
+desktop users and the helper’s temporary group-wide reach. Confirm no
+other display target is enrolled. Record the pre-change ACLs and active seat. Provision requires an inactive timer. Check mode skips
+runtime files whose parent is absent and cannot verify real hardware.
+
+~~~bash
+"${panel[@]}" -e display_action=provision
+"${panel[@]}" -e display_action=provision
+~~~
+
+Expect zero changes on repeat. Provision does not trigger udev. Current
+ACLs may persist until a separately approved reboot. After initialization
+and kiosk login, verify the kiosk cannot read or write any I2C node. Never
+bypass the enable guard. Verify root ownership and absence of kiosk write
+access to /opt/abbey-display, its modules, policy, unit files and rule.
+Verify abbey-ddc has no login or permanent i2c membership. Stop on any
+unapproved access. If access reappears after enablement, disable the timer,
+investigate the rule order and ACL source and repeat verification. Verify the active seat and local time. Enable can
+change brightness or put the display to sleep immediately.
+
+~~~bash
+"${panel[@]}" -e display_action=enable --check
+"${panel[@]}" -e display_action=enable
+"${panel[@]}" -e display_action=status
+~~~
+
+## Administrator controls
+
+From an administrator shell on the target, status reports last observation,
+current schedule and next anchor. Read queries awake hardware directly.
+Select individual commands as needed. Override durations are 15, 30, 60
+or 120 minutes. Brightness keeps the display awake. Wake and keep-awake
+request daytime brightness. The latest override replaces the previous one.
+Auto clears it. Expiry takes effect on the next evaluation.
+
+~~~bash
+displayctl=(sudo /usr/bin/python3 -IB /opt/abbey-display/display.py)
+"${displayctl[@]}" status
+"${displayctl[@]}" read
+sudo journalctl -u abbey-display.service -n 30
+"${displayctl[@]}" brightness 40 30
+"${displayctl[@]}" wake 15
+"${displayctl[@]}" keep-awake 120
+"${displayctl[@]}" sleep 15
+"${displayctl[@]}" auto
+~~~
+
+## Monitoring
+
+Inspect the timer and service journal after at least two cycles. A successful
+oneshot can be inactive between runs. The status timestamp should advance
+each minute. Hardware is the last sampled value or null when unavailable.
+Look for repeated DDC backoff, no active kiosk, unavailable Mutter or a
+fallback schedule. During sleep the controller should skip DDC reads.
+An unverified provider is not an all-clear. Check the portal separately.
+The shared relay may delay warning checks. Compare service failures,
+memory, CPU and local HTTP response with the pre-deployment baseline.
+
+~~~bash
+systemctl list-timers abbey-display.timer
+systemctl show abbey-display.service -p Result -p CPUUsageNSec -p MemoryPeak
+systemctl --failed
+systemctl is-active glass-onion glass-onion-nws
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+~~~
+
+## Recovery
+
+Disable stops scheduling and leaves current power alone. Recover also
+requests awake daytime brightness with readback. Prefer recover for a dark
+screen. Neither action terminates the kiosk. On Rocky choose one action.
+
+~~~bash
+"${panel[@]}" -e display_action=disable
+"${panel[@]}" -e display_action=recover
+~~~
+
+Without Rocky, use administrative SSH on Glass Onion.
+
+~~~bash
+sudo systemctl disable --now abbey-display.timer
+sudo /usr/bin/python3 -IB /opt/abbey-display/display.py recover
+~~~
+
+If the current ACLs are unsafe, keep scheduling disarmed. Recovery itself
+uses the dedicated DDC path and requires an active kiosk for hardware work.
+Keep the timer stopped and avoid manual overrides until Rocky can disarm
+the startup gate. On failure check active session, HDMI and the journal.
+Use physical controls as necessary. Never target another user's bus.
+To roll back device policy separately, disable the timer, preserve the
+managed 72-abbey-display.rules outside the rules directory and revert
+only that rule during approved maintenance. Recheck ACLs at next device
+initialization. Vendor defaults can expose raw bus access again.
+
+### Device policy rollback
+
+Under separate maintenance approval, disarm scheduling and verify that
+the timer is stopped and the current evaluation has finished. Compare the
+installed rule with the approved source. Stop on drift. Preserve the rule
+in a new root-only backup directory outside all rules directories, moving
+only the verified 72-abbey-display.rules out of /etc/udev/rules.d. Leave
+60-ddcutil-i2c.rules, sudoers, user groups and other seat rules unchanged.
+Do not provision again while rolled back. It would reinstall the rule.
+Use the next separately authorized reboot for clean device initialization.
+Repeat the permission checks and confirm vendor seat behavior before
+resuming administrative desktop use. Keep automation disabled if the
+kiosk can access raw devices. Reverting the file alone does not immediately
+remove or restore an ACL or close existing handles.
+
+## Physical acceptance
+
+- [ ] Prove sleep and wake on the active kiosk bus with recovery ready.
+  Observe HDMI timing, portrait retention, morning flash and OSD.
+- [ ] Verify hardware readback at 20, 40 and 65 and no duplicate writes.
+- [ ] Confirm solar transitions, 21:00 dimming, 22:00 sleep and 05:00 wake,
+  boot and reconnect recovery with Firefox independent.
+- [ ] Test override expiry, disable and recovery. Check that administrative
+  escape and GDM prevent control of any other desktop.
+- [ ] Verify relay socket identity, shared rate limiting, freshness and
+  outages. Keep synthetic warning tests isolated from production.
+- [ ] Record memory, CPU, failed units, production health and SSH continuity.

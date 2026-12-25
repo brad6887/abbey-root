@@ -1,0 +1,16 @@
+---
+display_action: status
+display_policy:
+  wake: "05:00"
+  evening: "21:00"
+  sleep: "22:00"
+  fallback_rise: "07:00"
+  fallback_set: "18:00"
+  rise_minutes: 60
+  before_set: 30
+  after_set: 60
+  levels: [20, 40, 65, 60, 45, 25, 15]
+  minimum: 10
+  maximum: 100
+  emergency: 65
+  additional_warnings: []

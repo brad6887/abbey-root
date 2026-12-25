@@ -34,8 +34,12 @@ Brad also accepted the production application on this display on December 25,
 LG FHD, native 1920 × 1080 at 60 Hz, scale 1 and rotation `right`.
 Use the existing administrator layout as the on-host source.
 This is the sole `kiosk_targets` member. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
-passed physical acceptance. Audio and scheduled display management remain
-deferred.
+passed physical acceptance. Two supervised reboots confirmed unattended
+startup and service persistence. See the [acceptance evidence](../session-updates/2026-12-25-glass-onion-display.md#kiosk-acceptance).
+Glass Onion is the sole display_targets member. The installed ddcutil
+2.2.5-1 and Intel i915 support the LG on HDMI. [Display policy](../architecture/GLASS_ONION_DISPLAY.md)
+has isolated coverage only. The corrected enable check detected existing raw
+I2C grants. Seat restriction and hardware acceptance remain pending. Audio remains deferred.
 A Yealink SP92 USB speakerphone without the Bluetooth dongle is planned.
 
 Ubuntu was installed December 23, 2026. OS and Snap updates, OpenSSH and

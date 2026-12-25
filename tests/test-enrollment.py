@@ -51,6 +51,7 @@ def targets(tmp):
         "common": [LINUX], "docker": [docker], "sensors": [{"sensor01"}],
         "portal": [{"glass-onion"}],
         "kiosk": [{"glass-onion"}],
+        "display": [{"glass-onion"}],
         "static-sites": [{"sites01"}], "umami": [app],
         "ssh-sync": [local, LINUX, LINUX], "ssh-audit": [local, LINUX, LINUX],
         "git-sync": [local, git], "git-audit": [local, git],

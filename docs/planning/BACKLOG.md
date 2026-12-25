@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 190 complete · 254 pending · 444 total
+> **Backlog Status:** 194 complete · 255 pending · 449 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -133,7 +133,12 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Configure a dedicated non-administrative Glass Onion kiosk account with automatic graphical login. Disable automatic screen locking and idle blanking only for that account. Preserve administrative account security and SSH access.
 - [x] Start Firefox automatically in full-screen mode at the local production dashboard and restore it after a browser crash.
 - [x] Confirm DDC/CI brightness reads and writes and a short Mutter sleep/wake cycle with portrait orientation retained.
-- [ ] Design an independent display service with narrowly scoped hardware access, sunrise and sunset from the configured location, a daytime DDC/CI brightness baseline of 65 and manual overrides.
+- [x] Design an independent display service with narrowly scoped hardware access, sunrise and sunset from the configured location, a daytime DDC/CI brightness baseline of 65 and manual overrides.
+- [x] Implement and simulate display scheduling, temporary overrides and warning priority independently of Firefox.
+- [x] Correct the display enable guard to detect named I2C ACL grants. Test a permitted user outside the owning group and a denied user, including probe errors.
+- [ ] Review seat access policy and verify kiosk and administrator permissions after login, reboot and adapter recreation before unattended use.
+- [ ] Evaluate dynamic per-bus OS isolation for abbey-ddc. Verify denial on other adapters and safe rediscovery after renumbering, reconnect and reboot.
+- [x] Retain automated regression cases for DDC arguments and relay peer, age and marker validation.
 - [ ] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
 - [ ] Wake the display for critical weather warnings even during scheduled display-off hours.
 - [ ] Check BIOS support for automatic recovery after power restoration and, if supported, verify recovery through dashboard startup.

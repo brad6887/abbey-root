@@ -1,0 +1,20 @@
+[Unit]
+Description=Glass Onion seat and brightness evaluation
+ConditionPathExists=/opt/abbey-display/enabled
+After=systemd-logind.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/abbey-display/display.py tick
+TimeoutStartSec=55
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RuntimeDirectory=abbey-display
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
