@@ -274,6 +274,47 @@ preserve a previously delivered warning until its verified deadline.
 All 17 shared acquisition tests passed in isolation. Production verification
 remains pending.
 
+### Shared acquisition reprovisioning preflight — stopped before changes
+
+Ubuntu Dev, GitHub and Rocky matched 99a9c90 with clean initial trees.
+Rocky confirmed the single target, Wi-Fi identity, independent SSH access,
+Ansible ping and root escalation. The 094ab66 dashboard returned HTTP 200.
+Wayland, the kiosk supervisor, Firefox and both loopback services were active.
+No units failed. The kiosk ACL guard confirmed read and write denial across
+eight adapters. The timer was disabled, service inactive, path not installed
+and gate absent. Preflight memory was 5,203 MiB available with zero swap
+used. Hosting and relay memory readings were 4,018,176 and 14,569,472 bytes.
+
+Portal check mode returned six OK, zero changed and 19 skipped. It skips
+the installation block. Installed relay bytes matched 84a393e. The parser
+was absent as expected. Updating the tools restarts both the relay and
+dedicated nginx. A separate mode discrepancy stopped provisioning.
+The role enforces 0750 on /run/glass-onion, but the live directory and
+the systemd RuntimeDirectoryMode are 0755 with RuntimeDirectoryPreserve=no.
+A restart could recreate the mismatch and make the next run report changes.
+Review aligning the nginx unit with the role before resuming. No changes
+were applied. Repeat convergence, notification ownership, shared decisions
+and acquisition timing remain untested in production. The recovery SSH
+connection was closed after a fresh privilege check and final health checks.
+
+### Portal convergence correction — isolated only
+
+Added RuntimeDirectoryMode=0750 and separated relay and hosting restart
+inputs. Existing managed installs now preview file and permission drift
+and identify restart decisions. First-install preview remains preflight only.
+The Rocky fixture passed initial creation, 0755 reconciliation, isolated
+and combined restart decisions, failed candidate protection and zero-change
+repeats. Package and systemd actions were substituted in this fixture.
+
+On Ubuntu Dev an extracted nginx 1.24 binary ran as www-data in a transient
+unit on an ephemeral loopback port. Startup and restart both produced
+www-data:www-data mode 0750, matching PID files, an unprivileged worker and
+successful fixture HTTP. A sentinel disappeared across restart, proving
+recreation. Chromium and Firefox passed the separate packaged release test.
+No production changes or reboot occurred. The next production pass needs
+both dedicated restarts approved, followed by repeat provisioning with
+stable PIDs and a later supervised reboot check.
+
 ## Lessons Learned
 
 Installation does not revoke active seat ACLs. The controller must keep
@@ -289,5 +330,5 @@ Brightness changes, sleep, wake and physical acceptance remain pending.
 
 ## Notes
 
-The relay draft exists only on Ubuntu Dev. No live changes.
+The shared relay is committed and synchronized but has not been deployed.
 No manual hardware requests other than permitted readback.

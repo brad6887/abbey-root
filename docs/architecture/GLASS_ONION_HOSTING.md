@@ -20,6 +20,29 @@ and firewall services.
   certificates. There is no Node runtime, application database, Git access
   or additional framework on the target. Kiosk provisioning is independent.
 
+## Runtime ownership and convergence
+
+Ansible prepares `/run/glass-onion` as `www-data:www-data` with mode
+`0750` for the first nginx configuration test. The dedicated systemd
+unit sets the same mode when it recreates this volatile directory on
+start, including after a reboot. The unprivileged master and its worker
+can use the PID and temporary files without write access to release assets.
+
+Provisioning validates the candidate as the web user before promoting it
+or installing service inputs. Explicit restart decisions run before port
+checks. The role reloads systemd for changed unit files and loads a newly
+created vendor mask before package installation.
+
+| Changed input | Restart |
+| --- | --- |
+| relay.py, alert_state.py, release.py or relay unit | Dedicated NWS relay |
+| Active nginx configuration or hosting unit | Dedicated nginx |
+| Inputs from both rows | Both |
+| Only activate.py, directory mode or no changes | Neither |
+
+Both services are still ensured enabled and started. A stopped service
+can therefore start during recovery even with identical files.
+
 ## Shared alert acquisition review
 
 Candidate for supervised review. No application change. The relay owns

@@ -78,7 +78,12 @@ controller copy. The deployment verifies again on Rocky and the target.
 Use Bash in the same shell. Stop at each failure. Confirm target, proposed
 revision, prior validated ID and rollback choices before authorizing mutation.
 Check mode inspects preconditions and the controller artifact where relevant.
-It skips package installation, service changes, upload and activation.
+First-install provision preview stops at preflight until the managed
+activation tool exists. Existing installations also preview file drift,
+runtime permissions and each service action. Check mode skips package
+operations, daemon reload, candidate execution, listener waits, upload and
+activation. Verify package availability separately. A preview cannot prove
+that nginx will accept the candidate or that the processes will start.
 
 ~~~bash
 cd /home/bcooke/git/abbey-root/ansible
@@ -203,6 +208,13 @@ tasks to a local temporary fixture, disables provisioning and replaces only
 the host health gate. Run python3 tests/test-enrollment.py separately.
 
 
+Run `python3 -B tests/portal-provision.py` on Rocky in an isolated copy.
+It substitutes package, validation and service operations while exercising
+real file tasks. On Ubuntu Dev run `bash tests/portal-runtime.sh BIN MIME`
+with absolute paths to an extracted nginx executable and mime.types.
+It requires sudo for a disposable systemd unit and checks PID, worker,
+loopback response and directory recreation without installing packages.
+
 ## Shared alert acquisition acceptance
 
 Future procedure only. Require reviewed passing fixtures and explicit
@@ -211,8 +223,15 @@ Record the known-good Abbey revision, runtime hashes, current release and
 portal health. Preserve the production deadline file. Do not clear it to
 force a refresh. On Rocky use the strict, single-host portal commands
 above for status, provision preview and approved provisioning only.
-Portal provisioning can restart both hosting services when tools change.
-It does not require a frontend release. Confirm loopback listeners, HTTP
+For the upgrade from 84a393e expect both dedicated restarts. The relay
+and parser change, and the nginx unit gains RuntimeDirectoryMode=0750.
+Obtain approval for both. Stop on extra drift. See the
+[restart matrix](../architecture/GLASS_ONION_HOSTING.md#runtime-ownership-and-convergence)
+for later runs. Check `stat -c '%U:%G:%a' /run/glass-onion` returns
+`www-data:www-data:750` and compare both MainPID values before and after
+repeat provisioning. Require zero repeat changes and unchanged PIDs.
+Confirm directory recreation again after the next authorized reboot.
+This upgrade requires no frontend release. Confirm loopback listeners, HTTP
 200, browser rendering and recovery after the saved gate opens.
 
 Then use the [display operations guide](glass-onion-display.md) to preview

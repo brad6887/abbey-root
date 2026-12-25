@@ -16,7 +16,7 @@
   changed_when: false
 
 - name: Provision only after explicit preflight
-  when: not ansible_check_mode
+  when: not ansible_check_mode or portal_tool.stat.exists
   block:
     - name: Create dedicated root-owned paths
       ansible.builtin.file:
@@ -41,33 +41,20 @@
         src: /dev/null
         dest: /etc/systemd/system/nginx.service
         state: link
+      register: portal_mask
 
     - name: Load vendor mask
+      when: portal_mask.changed and not ansible_check_mode
       ansible.builtin.systemd_service:
         daemon_reload: true
 
     - name: Install native nginx with package service starts denied
+      when: not ansible_check_mode
       ansible.builtin.apt:
         name: nginx
         state: present
         policy_rc_d: 101
         install_recommends: false
-
-    - name: Install portal tools and units
-      ansible.builtin.copy:
-        src: "{{ item }}"
-        dest: "{{ '/etc/systemd/system/' if item.endswith('.service') else '/opt/glass-onion/' }}{{ item }}"
-        mode: '0644'
-        owner: root
-        group: root
-      loop:
-        - release.py
-        - activate.py
-        - alert_state.py
-        - relay.py
-        - glass-onion-nws.service
-        - glass-onion.service
-      register: portal_files
 
     - name: Prepare nginx runtime paths before initial configuration test
       ansible.builtin.file:
@@ -86,24 +73,57 @@
     - name: Test candidate before replacement
       ansible.builtin.command: runuser -u www-data -- /usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.candidate
       changed_when: false
+      when: not ansible_check_mode
 
-    - name: Promote the tested configuration
+    - name: Install portal tools and units
       ansible.builtin.copy:
-        remote_src: true
-        src: /opt/glass-onion/nginx.candidate
+        src: "{{ item }}"
+        dest: "{{ '/etc/systemd/system/' if item.endswith('.service') else '/opt/glass-onion/' }}{{ item }}"
+        mode: '0644'
+        owner: root
+        group: root
+      loop:
+        - release.py
+        - activate.py
+        - alert_state.py
+        - relay.py
+        - glass-onion-nws.service
+        - glass-onion.service
+      register: portal_files
+
+    - name: Promote tested nginx content or compare the desired bytes in check mode
+      ansible.builtin.copy:
+        remote_src: "{{ not ansible_check_mode }}"
+        src: "{{ 'nginx.conf' if ansible_check_mode else '/opt/glass-onion/nginx.candidate' }}"
         dest: /opt/glass-onion/nginx.conf
-        mode: preserve
+        owner: root
+        group: root
+        mode: '0644'
       register: portal_config
+
+    - name: Identify changed service inputs
+      ansible.builtin.set_fact:
+        portal_inputs: "{{ portal_files.results | selectattr('changed') | map(attribute='item') | list }}"
+
+    - name: Reload changed unit definitions before starting services
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when:
+        - not ansible_check_mode
+        - portal_inputs | intersect(['glass-onion.service', 'glass-onion-nws.service']) | length > 0
 
     - name: Start independent loopback services
       ansible.builtin.systemd_service:
-        daemon_reload: true
         enabled: true
-        name: "{{ item }}"
-        state: "{{ 'restarted' if portal_files.changed or portal_config.changed else 'started' }}"
+        name: "{{ item.name }}"
+        state: "{{ 'restarted' if item.restart else 'started' }}"
       loop:
-        - glass-onion-nws.service
-        - glass-onion.service
+        - name: glass-onion-nws.service
+          restart: "{{ portal_inputs | intersect(['relay.py', 'release.py', 'alert_state.py', 'glass-onion-nws.service']) | length > 0 }}"
+        - name: glass-onion.service
+          restart: "{{ portal_config.changed or 'glass-onion.service' in portal_inputs }}"
+      loop_control:
+        label: "{{ item.name }} {{ 'restart' if item.restart else 'ensure started' }}"
 
     - name: Confirm local startup
       ansible.builtin.wait_for:
@@ -111,3 +131,4 @@
         port: "{{ item }}"
         timeout: 10
       loop: [8080, 18080]
+      when: not ansible_check_mode

@@ -5,6 +5,7 @@ After=local-fs.target
 [Service]
 User=www-data
 RuntimeDirectory=glass-onion
+RuntimeDirectoryMode=0750
 ExecStartPre=/usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.conf
 ExecStart=/usr/sbin/nginx -e stderr -c /opt/glass-onion/nginx.conf -g "daemon off;"
 ExecReload=/usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.conf
