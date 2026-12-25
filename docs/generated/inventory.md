@@ -38,6 +38,10 @@ Generated automatically by Ansible.
 
 - ubuntu-dev01
 
+### kiosk_targets
+
+- glass-onion
+
 ### patch_targets
 
 - ai-worker01

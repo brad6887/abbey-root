@@ -1,0 +1,89 @@
+---
+- name: Validate current SSH configuration before managing the isolated denial
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+
+- name: Refuse an unrelated drop-in at the managed path
+  ansible.builtin.shell: |
+    set -eu
+    file=/etc/ssh/sshd_config.d/40-abbey-kiosk.conf
+    test ! -L "$file"
+    if test -e "$file"; then
+      printf 'DenyUsers glass-kiosk\n' | cmp - "$file"
+    fi
+  changed_when: false
+
+- name: Deny the kiosk identity before creating it
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/40-abbey-kiosk.conf
+    content: "DenyUsers glass-kiosk\n"
+    owner: root
+    group: root
+    mode: '0644'
+  register: kiosk_deny
+
+- name: Confirm that the effective server configuration includes the denial
+  ansible.builtin.shell: |
+    set -eu
+    /usr/sbin/sshd -t
+    /usr/sbin/sshd -T -C user=glass-kiosk,host=localhost,addr=127.0.0.1 |
+      grep -E '^denyusers .*\<glass-kiosk\>'
+  changed_when: false
+
+- name: Load only the new account exclusion without restarting SSH
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    state: reloaded
+  when: "kiosk_deny.changed or 'Managed account: False' in kiosk_plan.stdout_lines"
+
+- name: Create a locked private local user with no supplementary groups
+  ansible.builtin.user:
+    name: glass-kiosk
+    comment: Abbey managed Glass Onion kiosk
+    create_home: true
+    home: /home/glass-kiosk
+    shell: /bin/bash
+    password_lock: true
+    groups: ""
+    append: false
+    generate_ssh_key: false
+    state: present
+
+- name: Restrict kiosk home
+  ansible.builtin.file:
+    path: /home/glass-kiosk
+    state: directory
+    owner: glass-kiosk
+    group: glass-kiosk
+    mode: '0700'
+
+- name: Create root-owned kiosk support directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /opt/abbey-kiosk
+    - /var/lib/abbey-kiosk
+
+- name: Install unprivileged browser supervisor and profile defaults
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/opt/abbey-kiosk/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - browser.py
+    - profile.py
+    - user.js
+
+- name: Install unit for the kiosk user's graphical target only
+  ansible.builtin.template:
+    src: glass-kiosk.service.j2
+    dest: /opt/abbey-kiosk/glass-kiosk.service
+    owner: root
+    group: root
+    mode: '0644'

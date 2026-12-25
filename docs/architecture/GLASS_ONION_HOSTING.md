@@ -63,3 +63,70 @@ and a larger allowance for browser rendering. The relay caps response
 bodies at 2 MB, tasks at 32 and service memory at 128 MiB. The [first deployment record](../session-updates/2026-12-25-glass-onion-first-production.md)
 includes measured usage and listener checks. Validate restart behavior at
 the next approved reboot. Kiosk recovery remains separate work.
+
+## Graphical kiosk
+
+The [kiosk workflow](../runbooks/glass-onion-kiosk.md) is prepared for
+review. It has not been applied. Inventory group `kiosk_targets` and a
+single named limit authorize this separate play. The release workflow never
+enables a desktop. No kiosk credentials, controller keys or hardware
+permissions are required.
+
+### Session and identity
+
+The target uses Ubuntu Desktop 26.04.1, GNOME Shell 50.1, GDM 50.3,
+systemd 259 and the Ubuntu Wayland session. GDM's installed autologin PAM
+stack permits the dedicated non-root identity subject to normal account
+checks. Test locked-password autologin physically before relying on it.
+Do not relax PAM or unlock the account to solve a failure.
+
+A locked password alone cannot exclude SSH keys. Provision adds an
+[OpenSSH DenyUsers](https://man.openbsd.org/sshd_config#DenyUsers)
+drop-in for only glass-kiosk, validates effective policy and gracefully
+reloads SSH before account creation. Existing administrator keys, rules
+and privileges remain untouched. Only the private group is permitted.
+No sudo policy is added. The role checks the effective denial with the
+host's traditional sudo and treats an ambiguous answer as failure.
+
+The target-local helper keeps a root-only original of custom.conf.
+It validates the daemon section, rejects conflicting policies or drift
+and replaces only the [GDM automatic login](https://help.gnome.org/system-admin-guide/login-automatic.html)
+settings atomically. The [GDM 50.3 manager](https://github.com/GNOME/gdm/blob/50.3/daemon/gdm-manager.c)
+tracks whether automatic login has already run. The exit shortcut depends
+on this once-per-manager behavior. Disable for persistent maintenance.
+
+### Display and browser
+
+Provision validates the actual single-display Mutter XML on the target,
+including the transform, mode and monitor identity. The file passes
+directly to the kiosk UID through standard input. It never travels to the
+controller. The display is applied to the user session, not the greeter.
+A private session bus and dconf writes as the kiosk UID isolate idle,
+screensaver, power, welcome and media-key settings. First-login and
+upgrade markers match the installed GNOME initial setup unit conditions.
+User-only desktop overrides suppress avoidable startup prompts.
+
+Firefox Snap 154 was observed in a transient Snap scope. Its launcher
+executes Firefox. The user service therefore keeps a Python parent that
+waits for the child PID rather than relying on the service cgroup alone.
+The parent checks only the loopback dashboard, holds an exclusive lock,
+passes a persistent profile under snap/firefox/common and forwards an
+intentional stop. systemd supervises all unexpected exits with a default
+15-second delay increasing over four steps to 120 seconds. An explicit
+stop suppresses restart. The graphical target owns the service lifetime.
+
+[Firefox kiosk mode](https://support.mozilla.org/en-US/kb/firefox-enterprise-kiosk-mode)
+controls presentation. It does not secure a physical console against a
+person with a keyboard. The GNOME global shortcut stops supervision
+before requesting logout. No current GNOME binding matched the chord.
+[Firefox's Web Console](https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly)
+uses Ctrl+Shift+K without Alt. Test delivery with the real window focused.
+
+### Future display policy
+
+Keep the [planned display schedule](../planning/BACKLOG.md#infrastructure)
+separate from browser supervision. The operator previously verified DDC/CI
+brightness reads and writes and a 15-second Mutter PowerSaveMode cycle
+(3 off, 0 awake) without loss of orientation or a signal warning. Those
+tests predate this work. No scheduler, monitor control, presence detection,
+hardware grant or critical-warning wake integration is included.

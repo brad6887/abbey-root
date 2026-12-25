@@ -1,0 +1,50 @@
+---
+- name: Check input bounds and the fixed administrative monitor source
+  ansible.builtin.assert:
+    that:
+      - kiosk_restart_seconds | string is match('^[0-9]+$')
+      - kiosk_restart_seconds | int >= 10
+      - kiosk_restart_seconds | int <= 60
+      - kiosk_monitor_source == '/home/bcooke/.config/monitors.xml'
+
+- name: Inspect local policy and validate prerequisites without changing the session
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - "-"
+      - "{{ kiosk_action }}"
+      - check
+      - "{{ kiosk_monitor_source }}"
+    stdin: "{{ lookup('file', role_path + '/files/control.py') }}"
+  check_mode: false
+  changed_when: false
+  register: kiosk_plan
+
+- name: Show current state and requested operation
+  ansible.builtin.debug:
+    msg:
+      host: "{{ inventory_hostname }}"
+      action: "{{ kiosk_action }}"
+      current: "{{ kiosk_plan.stdout_lines }}"
+      check_only: "{{ ansible_check_mode }}"
+
+- name: Prepare the dedicated desktop only
+  ansible.builtin.import_tasks: provision.yml
+  when: kiosk_action == 'provision' and not ansible_check_mode
+
+- name: Apply only the explicitly selected transition
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - "-"
+      - "{{ kiosk_action }}"
+      - apply
+      - "{{ kiosk_monitor_source }}"
+    stdin: "{{ lookup('file', role_path + '/files/control.py') }}"
+  register: kiosk_change
+  changed_when: "'changed' in kiosk_change.stdout_lines"
+  when: kiosk_action != 'status' and not ansible_check_mode

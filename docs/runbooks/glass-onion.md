@@ -7,6 +7,8 @@ below. Reserve provisioning for new installations or approved hosting changes.
 Do not change Wi-Fi, DNS, sudo, kiosk settings
 or general fleet enrollment as part of this procedure.
 
+For the separately authorized graphical session see the [kiosk runbook](glass-onion-kiosk.md).
+
 ## Ownership and release contract
 
 Glass Onion owns React, the lockfile, launcher, tests, version and runtime

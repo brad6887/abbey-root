@@ -1,0 +1,23 @@
+[Unit]
+Description=Glass Onion Firefox presentation
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionUser=glass-kiosk
+ConditionPathExists=/var/lib/abbey-kiosk/enabled
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I -B /opt/abbey-kiosk/browser.py
+Environment=MOZ_ENABLE_WAYLAND=1
+Environment=MOZ_CRASHREPORTER_DISABLE=1
+Restart=always
+RestartSec={{ kiosk_restart_seconds }}s
+RestartSteps=4
+RestartMaxDelaySec=120s
+KillMode=mixed
+TimeoutStopSec=20s
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

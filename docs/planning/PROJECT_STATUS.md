@@ -99,8 +99,9 @@ Completed
 - Infrastructure managed through Git and Ansible.
 - [Glass Onion](../reference/GLASS_ONION.md) serves its first production
   release locally. Automated checks passed and Brad accepted the production
-  display on December 25, 2026. Reboot verification, kiosk startup and
-  audio integration remain open.
+  display on December 25, 2026. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
+  has isolated coverage. Deployment, graphical acceptance, reboot
+  verification and audio integration remain open.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

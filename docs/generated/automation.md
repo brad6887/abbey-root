@@ -13,6 +13,7 @@ Generated automatically by Ansible.
 | facts.yml | Gathers and displays Ansible facts from managed hosts. |
 | git-audit.yml | No documentation found |
 | git-sync.yml | No documentation found |
+| kiosk.yml | Manages an explicitly enrolled graphical kiosk without changing the application release. |
 | lab-check.yml | No documentation found |
 | patch-host.yml | No documentation found |
 | patch-preflight.yml | No documentation found |
@@ -43,6 +44,7 @@ Generated automatically by Ansible.
 | labtest | Deploys an Ansible-managed nginx test container. |
 | motd | Manages the message of the day shown after login. |
 | portal | Manages dedicated loopback nginx, the NWS relay and verified local releases. |
+| portal_kiosk | Configures a dedicated GNOME Wayland session and supervised Firefox Snap. |
 | sensor | Configures Abbey environmental sensor nodes for USB serial sensors. |
 | static_site_host | Configures internal Rocky Linux hosts for static website hosting with native |
 | time | Configures system timezone and time synchronization. |

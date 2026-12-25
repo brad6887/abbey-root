@@ -1,0 +1,17 @@
+---
+- name: Manage the local graphical kiosk independently of portal releases
+  hosts: kiosk_targets
+  become: true
+  gather_facts: false
+  vars:
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=yes -o UpdateHostKeys=no"
+  pre_tasks:
+    - name: Require strict SSH and one explicitly named enrolled target
+      ansible.builtin.assert:
+        that:
+          - lookup('config', 'HOST_KEY_CHECKING') | bool
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname in groups['kiosk_targets']
+          - kiosk_action | default('') in ['status', 'provision', 'enable', 'disable', 'recover']
+  roles:
+    - portal_kiosk

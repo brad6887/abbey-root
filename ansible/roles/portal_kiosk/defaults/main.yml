@@ -1,0 +1,4 @@
+---
+kiosk_action: status
+kiosk_monitor_source: /home/bcooke/.config/monitors.xml
+kiosk_restart_seconds: 15

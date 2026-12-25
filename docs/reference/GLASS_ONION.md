@@ -30,8 +30,12 @@ The monitor uses Portrait Left at 1080 × 1920, 60 Hz and 100% scale.
 Brad approved the development preview at close and medium distances
 and confirmed that essential information is readable across the room.
 Brad also accepted the production application on this display on December 25,
-2026. [Kiosk and display management](../planning/BACKLOG.md#infrastructure)
-remain planned. Audio integration is deferred.
+2026. The verified Mutter layout identifies HDMI-1, vendor GSM, product
+LG FHD, native 1920 × 1080 at 60 Hz, scale 1 and rotation `right`.
+Use the existing administrator layout as the on-host source.
+This is the sole `kiosk_targets` member. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
+awaits deployment approval. Audio and scheduled display management remain
+deferred.
 A Yealink SP92 USB speakerphone without the Bluetooth dongle is planned.
 
 Ubuntu was installed December 23, 2026. OS and Snap updates, OpenSSH and

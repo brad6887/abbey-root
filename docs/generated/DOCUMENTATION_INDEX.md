@@ -89,6 +89,7 @@ domain-specific collections with dedicated discovery workflows.
 - [Contributor Workflow](../runbooks/CONTRIBUTOR_WORKFLOW.md)
 - [Fact-Locked Voice Application](../runbooks/VOICE_APPLICATION.md)
 - [Glass Onion deployment and recovery](../runbooks/glass-onion.md)
+- [Glass Onion kiosk operations](../runbooks/glass-onion-kiosk.md)
 - [Monthly Linux Patching](../runbooks/linux-monthly-patching.md)
 - [Network identity onboarding](../runbooks/network-identity-onboarding.md)
 - [Network Interface Migration](../runbooks/network-interface-migration.md)
