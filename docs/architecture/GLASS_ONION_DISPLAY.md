@@ -201,7 +201,10 @@ sending coordinates. Reuse canonical encoding, upstream gate, age and retry
 policy. No external fallback, redirects, UI drills or browser storage.
 
 Require the relay marker, HTTP 200, Age at most 120 seconds and a complete
-collection with non-regressing update at most 180 seconds old. Require
+collection with a non-regressing change time no later than acquisition.
+An unchanged collection can survive many refreshes. See the
+[three clocks](GLASS_ONION_HOSTING.md#three-clocks-for-active-alerts).
+Require
 actual public CAP messages. Match exact Tornado Warning, Tornado Emergency,
 Severe Thunderstorm Warning, Flash Flood Warning, Flash Flood Emergency
 or configured additional warning names. A tornado emergency inside a
@@ -223,7 +226,7 @@ it as the only warning mechanism.**
 See [shared acquisition](GLASS_ONION_HOSTING.md#shared-alert-acquisition-review).
 A successful display read reports local state, with the original acquisition,
 Age origin and update time. No tick resets those clocks. Limit decisions
-to the earlier of the 120-second origin bound, 180-second collection bound
+to the earlier of the 120-second HTTP origin bound
 and one poll plus five seconds from receipt (longer only when the original
 response remains explicitly reusable). A new wake requires delivery before
 the reusable deadline or, for immediate non-reusable events, within eight
@@ -247,7 +250,7 @@ dispatch latency and watcher health before relying on this mechanism.
 The sandbox permits loopback IPv4 and leaves the relay process descriptors
 and TCP socket table visible for peer validation. The controller compares
 UTC instants against wall time after receipt. Clock skew, future timestamps
-or an older collection can invalidate a response even with a valid Age.
+or a regressing collection timestamp can invalidate a response even with a valid Age.
 The last verified warning deadline and normal schedule logic remain separate
 from the latest provider error. No secondary upstream acquisition path.
 

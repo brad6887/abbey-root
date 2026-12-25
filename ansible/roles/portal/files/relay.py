@@ -11,7 +11,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from alert_state import reduce_alerts
+from alert_state import InvalidFeed, reduce_alerts
 from release import point
 
 LOCATION = Path('/srv/glass-onion/current/location.json')
@@ -55,7 +55,7 @@ def date(value, fallback):
         return fallback
 
 
-def lifetime(headers, start, now):
+def lifetime(headers, start, now, metrics=None):
     """Compute Age origin, permitted reuse, acquisition gate and live delivery cap."""
     age = headers.get('age', '0')
     sent = date(headers.get('date'), None)
@@ -65,11 +65,13 @@ def lifetime(headers, start, now):
         valid = False
     policy = headers.get('cache-control', '').lower()
     limits = {}
+    restrictions = set()
     reusable = '*' not in headers.get('vary', '')
     for part in policy.split(','):
         key, _, value = part.strip().partition('=')
         key = key.strip()
         if key in ('private', 'no-store', 'no-cache'):
+            restrictions.add(key)
             reusable = False
         if key in ('s-maxage', 'max-age'):
             if key in limits or not re.fullmatch(r'[0-9]{1,12}|"[0-9]{1,12}"', value.strip()):
@@ -96,6 +98,10 @@ def lifetime(headers, start, now):
     delivery = expires if reusable and expires is not None else now+8
     if expires is not None and expires > now:
         delivery = min(delivery, expires)
+    if metrics is not None:
+        metrics.update(http_age_s=math.ceil(now-origin), ttl_s=ttl if ttl is not None else 'unset',
+                       policy=','.join(sorted(restrictions)) or 'none',
+                       reuse_s=max(0, int(expires-now)) if valid and reusable and expires else 0)
     return origin, expires if reusable else None, deadline, valid, delivery
 
 
@@ -113,6 +119,7 @@ class Gate:
         self.last_notice_error = None
         self.notice_pending = False
         self.last_log = {}
+        self.metrics = {}
 
     def reserve(self, deadline):
         tmp = self.path.with_suffix('.new')
@@ -122,25 +129,29 @@ class Gate:
 
     def load(self, coords, start):
         self.cached = None
+        self.metrics = {}
         self.reserve(start+60)
         code, h, body = self.request(coords)
         now = self.clock()
-        origin, expires, deadline, valid, delivery = lifetime(h, start, now)
+        origin, expires, deadline, valid, delivery = lifetime(h, start, now, self.metrics)
         self.reserve(deadline)
         if code != 200:
             reason = 'upstream-limit' if code == 429 else 'upstream-error'
             if code == 503 and not h:
                 reason = 'connection-failed'
             return (code if 400 <= code <= 599 else 502, b'', now), reason
-        if (not valid or now < start or now-origin > 120 or
-                'json' not in h.get('content-type', '').lower() or len(body) > LIMIT):
-            raise ValueError()
-        updated, deadlines = reduce_alerts(json.loads(body.decode()), now, self.updated)
-        # Live application decision, never a second representation of the bulletin.
-        # Do not retain message bodies, IDs or instructions in the display channel.
-        valid_to = min(origin+120, updated+180, max(now+65, expires or 0))
-        if valid_to <= now:
-            raise ValueError()
+        if not valid or now < start or now-origin >= 120:
+            raise InvalidFeed('http-freshness')
+        if 'json' not in h.get('content-type', '').lower() or len(body) > LIMIT:
+            raise InvalidFeed('malformed-response')
+        try:
+            feed = json.loads(body.decode())
+        except (ValueError, RecursionError):
+            raise InvalidFeed('malformed-response') from None
+        updated, deadlines = reduce_alerts(feed, now, self.updated, self.metrics)
+        # Only HTTP origin, local receipt and permitted reuse bound this
+        # decision. Absolute CAP deadlines and the new-wake cutoff still apply.
+        valid_to = min(origin+120, max(now+65, expires or 0))
         self.updated = updated
         self.decision = dict(version=1, acquired=now, origin=origin, updated=updated,
                              valid_to=valid_to, deadlines=deadlines,
@@ -155,6 +166,7 @@ class Gate:
             now = self.clock()
             if coords != self.point:
                 self.notice_pending = self.point is not None or self.until > 0
+                self.metrics = {}
                 self.point, self.updated = coords, 0
                 self.cached = self.decision = self.browser_due = None
             display = consumer == 'display'
@@ -176,7 +188,11 @@ class Gate:
                 try:
                     reply, reason = self.load(coords, now)
                 except (KeyError, ValueError, TypeError, AttributeError, OverflowError,
-                        OSError, RecursionError):
+                        OSError, RecursionError) as exc:
+                    self.metrics['reason'] = (str(exc) if isinstance(exc, InvalidFeed) else
+                                              'local-io' if isinstance(exc, OSError) else
+                                              'invalid-cap' if 'change_lag_s' in self.metrics else
+                                              'malformed-response')
                     reply, reason = (502, b'', now), 'invalid-response'
                 if reply[0] != 200:
                     self.notice_pending = True
@@ -212,6 +228,8 @@ class Gate:
                     body = json.dumps(self.decision, allow_nan=False).encode()
             if detail is not None:
                 detail.update(source=reason)
+                if reason not in ('local-gate', 'expired'):
+                    detail.update(self.metrics)
                 if code == 200:
                     detail['acquired'] = self.decision['acquired']
             return code, body, age, retry
@@ -244,11 +262,15 @@ class Handler(BaseHTTPRequestHandler):
         with gate.lock:
             previous, logged = gate.last_log.get(consumer, (None, 0))
             now = time.monotonic()
-            if previous != (source, code) or now-logged >= 900:
-                print(f'{consumer} {source} HTTP {code} age={age} retry={retry}', flush=True)
-                gate.last_log[consumer] = (source, code), now
+            signature = (source, code, detail.get('reason'))
+            if previous != signature or now-logged >= 900:
+                fields = ' '.join(f'{k}={v}' for k,v in detail.items() if k != 'source')
+                print(f'{consumer} {source} HTTP {code} age={age} retry={retry} {fields}', flush=True)
+                gate.last_log[consumer] = signature, now
         self.send_response(code)
         self.send_header('X-Portal-Source', source)
+        if 'reason' in detail:
+            self.send_header('X-Portal-Reason', detail['reason'])
         if code == 200:
             self.send_header('X-Portal-Acquired', str(detail['acquired']))
         self.send_header('Age', str(age))

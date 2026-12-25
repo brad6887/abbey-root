@@ -9,23 +9,40 @@ def stamp(value):
     return dt.timestamp()
 
 
-def reduce_alerts(feed, now, previous):
-    updated = stamp(feed['updated'])
-    if (feed['type'] != 'FeatureCollection' or not isinstance(feed['features'], list)
-            or (feed.get('pagination') or {}).get('next')
-            or not 0 <= now-updated <= 180 or updated < previous):
-        raise ValueError()
+class InvalidFeed(ValueError):
+    """Fixed, non-payload diagnostic labels only."""
+
+
+def reduce_alerts(feed, now, previous, metrics=None):
+    if (not isinstance(feed, dict) or feed.get('type') != 'FeatureCollection'
+            or not isinstance(feed.get('features'), list)
+            or not isinstance(feed.get('pagination', {}), dict)
+            or feed.get('pagination', {}).get('next')):
+        raise InvalidFeed('collection-structure')
+    try:
+        updated = stamp(feed['updated'])
+    except (KeyError, TypeError, AttributeError, ValueError, OverflowError, OSError):
+        raise InvalidFeed('collection-timestamp') from None
+    # NWS ActiveAlertCollection.updated is the last change, not HTTP age.
+    if metrics is not None:
+        metrics['change_lag_s'] = int(now-updated)
+    if updated > now:
+        raise InvalidFeed('collection-future')
+    if updated < previous:
+        raise InvalidFeed('collection-regression')
     messages = {}
     for feature in feed['features']:
+        if (not isinstance(feature, dict) or feature.get('type') != 'Feature'
+                or not isinstance(feature.get('properties'), dict)):
+            raise InvalidFeed('collection-structure')
         p = feature['properties']
-        status, scope, kind = p['status'], p['scope'], p['messageType']
+        status, scope, kind = p.get('status'), p.get('scope'), p.get('messageType')
         # Match the dashboard. Validate all three before excluding a message
         # and never put excluded identifiers or references in the CAP graph.
-        if (feature['type'] != 'Feature'
-                or status not in ('Actual', 'Test', 'Exercise', 'System', 'Draft')
+        if (status not in ('Actual', 'Test', 'Exercise', 'System', 'Draft')
                 or scope not in ('Public', 'Private', 'Restricted')
                 or kind not in ('Alert', 'Update', 'Cancel', 'Ack', 'Error')):
-            raise ValueError()
+            raise InvalidFeed('cap-classification')
         if status != 'Actual' or scope != 'Public' or kind in ('Ack', 'Error'):
             continue
         key = p['id']

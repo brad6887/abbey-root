@@ -19,7 +19,7 @@ def decision(data, now, allowed, previous, holding=False):
     if (not all(type(v) in (int, float) and math.isfinite(v)
                 for v in (acquired, origin, updated, limit))
             or not origin <= acquired <= now < limit <= origin+120
-            or not previous <= updated <= acquired or now-updated > 180):
+            or not previous <= updated <= acquired):
         raise ValueError()
     wake_by = data['wake_by']
     if not (type(wake_by) in (int,float) and acquired < wake_by <= limit):
@@ -72,6 +72,11 @@ def relay(point, info):
         info['source'] = source if source in ('decision','acquired','local-gate','expired',
             'cached-error','invalid-response','connection-failed','upstream-error','upstream-limit') else 'unknown'
         info['http'] = response.status
+        reason = response.getheader('X-Portal-Reason')
+        if reason in ('collection-timestamp', 'collection-future', 'collection-regression',
+                      'collection-structure', 'http-freshness', 'cap-classification',
+                      'invalid-cap', 'malformed-response', 'local-io'):
+            info['reason'] = reason
         if response.status != 200:
             stage = f'HTTP {response.status}'
             if response.status == 429:

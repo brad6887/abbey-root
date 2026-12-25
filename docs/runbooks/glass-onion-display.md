@@ -193,6 +193,10 @@ body or collection. Recheck after the reported delay. Only control or
 provider state transitions and manual actions normally log. Consult status
 for changing failure details. Record relay.source, HTTP status, age,
 retry delay, acquired, verified (age origin) and updated separately.
+Record relay.reason when present and compare the
+[relay categories](glass-onion.md#diagnosing-invalid-alert-responses).
+After the timestamp correction a high change lag alone is normal for a
+quiet collection. Require valid HTTP timing and decision deadlines.
 Decision reads are local. Do not count them as new upstream successes.
 Separate extra notification runs from timer observations. Never log the request URL or body.
 

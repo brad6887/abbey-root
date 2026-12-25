@@ -258,6 +258,37 @@ one acquisition period plus network and dispatch time when healthy.
 Longer gate deadlines, missed signals, outages or cold starts break that
 target. Require separate supervised acceptance before unattended sleep.
 
+### Diagnosing invalid alert responses
+
+For the timestamp correction, keep scheduling disarmed and deploy the
+approved parser and relay before the display reader. Expect only the
+relay restart for these files. Confirm repeat convergence and keep the
+saved acquisition deadline. Wait for natural browser cycles. Compare
+the sanitized relay journal with bounded decision reads inside an existing
+gate. Check several cycles across an unchanged collection older than
+three minutes. Never force an acquisition to obtain a success.
+
+The diagnostic reason accompanies invalid-response and cached-error
+when available. The journal samples source, HTTP status and reason
+changes per consumer and repeats unchanged results after 900 seconds.
+Read acquisition metrics separately from current Age and retry seconds.
+
+- collection-timestamp, collection-future and collection-regression
+  indicate missing or malformed change time, clock lead or reversed order.
+- collection-structure covers a broken envelope, feature shape or next page.
+  cap-classification and invalid-cap identify invalid classification or
+  message fields. malformed-response covers decoding, media and size.
+- http-freshness indicates invalid HTTP timing or exhausted response life.
+  local-io warrants checking the gate state directory. Check upstream-error,
+  connection-failed, upstream-limit and local-gate separately.
+- http_age_s and change_lag_s are measured at acquisition. ttl_s is the
+  selected shared or ordinary max-age, or unset. policy lists recognized
+  storage restrictions. reuse_s is the header-derived budget then, before
+  internal caps. None of these alone authorizes replay or a wake.
+
+Keep monitoring disabled on unexplained failures. Capture only the
+category and timing summary. Never record payloads, URLs or raw headers.
+
 On failure disarm through the display playbook. Confirm the path stopped
 and both path and service are inactive. With rollback approval use
 an isolated controller checkout of the recorded compatible Abbey revision

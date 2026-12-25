@@ -45,7 +45,7 @@ can therefore start during recovery even with identical files.
 
 ## Shared alert acquisition review
 
-Candidate for supervised review. No application change. The relay owns
+Shared acquisition is installed. The timestamp correction below awaits deployment. The relay owns
 the acquisition lock, upstream deadline and point validation. At acquisition
 it validates one complete CAP collection and processes replacements and
 cancellations. The existing dashboard receives original GeoJSON over nginx
@@ -134,6 +134,37 @@ collection and applies its own matching filter.
 Each consumer still validates its input and retains prior
 warnings on failure. A missing or blocked relay means unverified,
 never a confirmed all-clear.
+
+### Three clocks for active alerts
+
+The [NWS OpenAPI definition](https://api.weather.gov/openapi.json)
+reviewed on December 25, 2026 (3.15.0, ActiveAlertCollection.updated)
+defines a collection change time. A quiet collection can keep the same
+value across many successful responses. Require a timezone-aware value,
+reject future values and regressions for the same point, and accept equality.
+The relay tracks this ordering in memory. The display and dashboard also
+check their prior snapshots. After restart the relay alone has no earlier
+watermark. A fresh transport cannot prove the upstream publisher is healthy.
+
+[HTTP Date](https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1)
+records message origination. [HTTP Age and freshness](https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2)
+concern the representation. Use the earlier of Date and request start
+minus Age to allow for upstream caching and transit. Missing Date uses
+request start, missing Age defaults to zero. Malformed or future-skewed
+headers, elapsed positive freshness and origin age reaching 120 seconds
+fail closed. Immediate zero-lifetime processing still forbids replay.
+The relay records receipt as acquired. The controller records verified
+as the conservative HTTP origin. Neither advances on a shared read.
+The evaluation timestamp records when that controller checked the result.
+
+CAP sent marks message origination. Effective governs when the information
+applies. Onset describes the expected start of the event, so advance
+warnings can apply before onset. Ends is the expected event end if known.
+Expires bounds the message itself. Honor the earlier applicable deadline
+and process update and cancellation references. See the [NWS explanation](https://github.com/weather-gov/api/discussions/385).
+The [NWS API release notes](https://github.com/weather-gov/api/discussions/846)
+also explain why alerts dropped Last-Modified. Do not infer a heartbeat
+from either collection changes or bulletin issuance.
 
 One lock serializes upstream refreshes. A persisted deadline under
 /var/lib/glass-onion-nws survives restarts without saving coordinates or

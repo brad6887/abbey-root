@@ -53,9 +53,9 @@ def exercise(tmp, nginx, mime, archive, checksum):
 
     def mock(coords):
         requests.append(coords)
-        from datetime import datetime, timezone
+        from datetime import datetime, timedelta, timezone
         return (200, {'content-type':'application/geo+json', 'age':'9', 'cache-control':'max-age=120'},
-                json.dumps(dict(updated=datetime.now(timezone.utc).isoformat(),
+                json.dumps(dict(updated=(datetime.now(timezone.utc)-timedelta(hours=24)).isoformat(),
                                 type='FeatureCollection', features=[])).encode())
 
     addr = '127.0.0.1'
@@ -120,6 +120,7 @@ def exercise(tmp, nginx, mime, archive, checksum):
                 assert data['type'] == 'FeatureCollection'
             else:
                 assert data['deadlines'] == {} and 'features' not in data
+                assert data["acquired"] - data["updated"] >= 86400
             conn.close()
         browsers(port, 'No active alerts')
         assert requests == [point]

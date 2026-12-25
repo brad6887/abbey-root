@@ -315,6 +315,105 @@ No production changes or reboot occurred. The next production pass needs
 both dedicated restarts approved, followed by repeat provisioning with
 stable PIDs and a later supervised reboot check.
 
+### Supervised shared acquisition reprovisioning — December 25, 2026
+
+Ubuntu Dev, GitHub and Rocky matched f3f1ee1 with clean starting trees.
+Rocky used strict host keys, inventory escalation and a single glass-onion
+limit. Independent SSH recovery remained open. Before changes the relay,
+nginx unit, display reader and timer hashes matched 84a393e. The previous
+revision and release archive remain available for authorized rollback
+using the [hosting runbook](../runbooks/glass-onion.md#shared-alert-acquisition-acceptance).
+Preserve the acquisition deadline and keep the display disarmed throughout
+rollback. Reverting the application symlink alone cannot undo this change.
+
+| Role | Preview changed | Applied changed | Repeat preview | Repeat live |
+| --- | ---: | ---: | ---: | ---: |
+| Portal | 3 | 3 | 0 | 0 |
+| Display | 2 | 2 | 0 | 0 |
+
+Counts are Ansible tasks. Both passes matched their previews. Portal
+installed the parser, relay and dedicated nginx unit and reconciled
+www-data:www-data from 0755 to 0750. Relay PID 1037 became 64565 at
+16:51:35 CST and nginx PID 1151 became 64824 at 16:51:38. The PID file
+matched the master. Worker 64826 and the master ran as www-data. Both
+service PIDs remained stable across repeat provisioning.
+
+Display installed warnings_feed.py, the timer and static path definition.
+Installed hashes matched the approved sources including the dynamically
+rendered bus bind. The service retained tmpfs home isolation, strict
+filesystem protection and NoNewPrivileges. The path is pulled in by the
+timer and gated by the absent enabled file. No activation or display
+operation was requested. Wrong-point and extra-argument probes returned
+400. No synthetic warnings or forced upstream acquisitions were used.
+
+### Production shared decisions while disarmed
+
+Five natural browser cycles were sampled in Central time through the
+installed warning reader. Read only after the persisted gate advanced
+and while it still prohibited upstream acquisition. No controller tick,
+local refresh loop or independent upstream poll ran. Peer socket ownership,
+relay marker and configured release point checks applied. The notice file
+was empty, mode 0644 and owned by the dynamic relay identity inside its
+mount namespace (nobody:nogroup on the host).
+
+| Gate opens next | Sample CST | Acquired CST | Source | HTTP | Age or retry | Result |
+| --- | --- | --- | --- | ---: | --- | --- |
+| 16:55:44.129 | 16:55:02 | unavailable | cached-error | 502 | retry 42 s | unverified |
+| 16:57:44.754 | 16:57:03 | 16:56:45.480 | decision | 200 | age 20 s | verified, zero active events |
+| 16:58:45.494 | 16:58:04 | 16:57:45.806 | decision | 200 | age 20 s | verified, zero active events |
+| 16:59:45.813 | 16:59:05 | 16:58:46.194 | decision | 200 | age 20 s | verified, zero active events |
+| 17:00:46.200 | 17:00:05 | unavailable | cached-error | 502 | retry 42 s | unverified |
+
+The sampled deadlines advanced by 120.625, 60.740, 60.319 and 60.387
+seconds, consistent with the 60-second floor. The journal recorded browser
+acquisition at 16:51:43, invalid-response at 16:53:44, recovery at 16:56:45
+and another invalid-response at 16:59:46. No local-gate or upstream-limit
+429 was observed. The 502s are unavailable, never an all-clear. Raw upstream
+directives and the exact validation failure are not exposed. All successes
+had collection time 16:56:09. An unchanged timestamp at 16:59:46 would
+exceed the 180-second limit, but the rejected timestamp is unknown.
+Keep freshness checks intact. Investigate before scheduler acceptance.
+
+Final checks confirmed the original 094ab66 release, HTTP 200, both
+dedicated services enabled and active on loopback, masked vendor nginx,
+unchanged Wayland session, Firefox and supervisor, fresh SSH and Ansible
+root access, unchanged I2C ACL digest and effective kiosk denial. No failed
+units. Timer disabled, path static and inactive, service inactive without
+a start timestamp and gate absent. nginx and relay peak memory measured
+2.87 and 26.01 MiB with 0.077 and 1.599 CPU seconds respectively.
+Independent recovery SSH closed after access verification.
+
+### Collection clock investigation — isolated correction only
+
+The [NWS schema](https://api.weather.gov/openapi.json) 3.15.0 identifies
+updated as the last change to the active collection. It promises no
+three-minute update cadence. The dashboard already accepts repeated
+timestamps. The relay parser rejected older collections, relay decisions
+expired at updated plus 180 seconds and the display independently rejected
+older changes. The following deterministic reconstruction kept HTTP
+responses fresh, with a fixed change at 16:56:09 CST and reads 18 seconds
+after acquisition. Each cell gives browser and display HTTP status codes.
+
+| Seconds since change | f3f1ee1 | Working tree |
+| ---: | --- | --- |
+| 36 | 200 / 200 | 200 / 200 |
+| 96 | 200 / 200 | 200 / 200 |
+| 157 | 200 / 200 | 200 / 200 |
+| 217 | 502 / 502 | 200 / 200 |
+
+This proves the defect can explain the sequence. Neither rejected
+collection nor its HTTP metadata was retained in production, so the
+specific historical reason remains unknown. No live probes were added.
+The candidate now separates ordering from representation age, preserves
+the origin and wake bounds and reports fixed failure categories with
+sanitized acquisition metrics. The deployed revision still uses the old rule.
+
+Concurrent simulated readers both succeeded for empty and active feeds
+over one hour and 24 hours with respectively 60 and 1,440 upstream
+acquisitions per scenario. The original CAP, failure and fairness cases
+still pass. Both sequential browsers accepted a day-old change timestamp
+on a fresh empty response and showed unavailable with the mock relay down.
+
 ## Lessons Learned
 
 Installation does not revoke active seat ACLs. The controller must keep
@@ -322,7 +421,8 @@ the timer disarmed until effective denial is independently established.
 
 ## Next Steps
 
-Keep scheduling disabled. Review the reduced event protocol and path unit.
+Keep scheduling disabled. Review the timestamp correction, then separately
+authorize reprovisioning and natural-cycle observation before activation.
 After separate deployment approval verify both clients in a supervised
 ten-cycle test and a longer observation window. Check cold starts,
 notification delivery, timing drift, loss of connectivity and recovery.
@@ -330,5 +430,5 @@ Brightness changes, sleep, wake and physical acceptance remain pending.
 
 ## Notes
 
-The shared relay is committed and synchronized but has not been deployed.
+The shared relay and display consumer are installed. Scheduling remains disarmed.
 No manual hardware requests other than permitted readback.

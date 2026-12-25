@@ -410,6 +410,90 @@ class Sharing(unittest.TestCase):
         self.read(100,source='acquired')
         self.assertEqual(self.calls,[0,100])
 
+    def test_december_collection_trace(self):
+        change = int(datetime.fromisoformat('2026-12-25T16:56:09-06:00').timestamp())
+        for age in (36,96,157,217):
+            self.lag = age
+            at = change+age-BASE
+            self.headers['date'] = formatdate(change+age,usegmt=True)
+            self.assertEqual(self.read(at)['updated'],iso(change-BASE))
+            data = self.read(at+18,'display',source='decision')
+            self.assertEqual(data['updated'],change)
+            self.assertEqual(data['acquired'],change+age)
+            self.assertEqual(display.decision(data,change+age+18,display.EVENTS,change),
+                             (change,0))
+            self.assertEqual(self.gate.metrics['change_lag_s'],age)
+        self.assertEqual(len(self.calls),4)
+
+    def test_unchanged_for_hours(self):
+        for hours in (1,24):
+            for active in (False,True):
+                self.reset('max-age=30')
+                end = hours*3600
+                if active:
+                    self.events = [event('fixed',0,end)]
+                with ThreadPoolExecutor(2) as pool:
+                    for t in range(0,end,60):
+                        self.now = self.lag = t
+                        self.headers['date'] = formatdate(BASE+t,usegmt=True)
+                        browser,screen = pool.map(lambda c:self.gate.get(POINT,c),
+                                                  ['browser','display'])
+                        self.assertEqual((browser[0],screen[0]),(200,200))
+                        record = json.loads(screen[1])
+                        self.assertEqual(record['acquired'],BASE+t)
+                        self.assertEqual(display.decision(record,BASE+t,display.EVENTS,BASE),
+                                         (BASE,BASE+end if active else 0))
+                self.assertEqual(self.calls,list(range(0,end,60)))
+                self.assertEqual(display.decision(record,BASE+end,display.EVENTS,BASE),(BASE,0))
+                with self.assertRaises(ValueError):
+                    display.decision(record,BASE+end+5,display.EVENTS,BASE)
+
+    def test_rejection_diagnostics_and_hold(self):
+        for reason,headers,change in [
+            ('http-freshness',{'age':'121'},0),
+            ('http-freshness',{'date':formatdate(BASE-200,usegmt=True)},0),
+            ('http-freshness',{'age':'10','cache-control':'max-age=10'},0),
+            ('collection-future',{},61),('collection-regression',{},-1)]:
+            self.reset()
+            self.events = [event('original',0,300)]
+            self.read(0)
+            state = {'control':'awake'}
+            record = self.read(1,'display')
+            self.assertTrue(display.warning(state,POINT,BASE+1,[],lambda _:record))
+            self.events = []
+            self.headers.update(headers)
+            self.lag = 60-change
+            self.read(60,status=502,source='invalid-response')
+            self.assertIsNone(self.gate.decision)
+            detail = {}
+            self.now = 78
+            self.assertEqual(self.gate.get(POINT,'display',detail)[0],502)
+            self.assertEqual((detail['source'],detail['reason']),('cached-error',reason))
+            self.assertTrue(display.warning(state,POINT,BASE+78,[],lambda _:None))
+            self.assertEqual((state['provider'],state['until']),('unverified',BASE+300))
+            self.headers = {'content-type':'application/geo+json'}
+            self.lag = 30
+            self.read(120)
+            data = self.read(121,'display')
+            self.assertFalse(display.warning(state,POINT,BASE+121,[],lambda _:data))
+            self.assertEqual(state['provider'],'verified')
+            self.assertNotIn('reason',self.gate.metrics)
+
+    def test_bounded_failure_labels(self):
+        for payload,reason in [
+            (b'not-json','malformed-response'),
+            (b'{}','collection-structure'),
+            (b'{"type":"FeatureCollection","features":[],"updated":"bad"}','collection-timestamp'),
+            (json.dumps(dict(type='FeatureCollection',updated=iso(0),features=[
+                dict(type='Feature',properties={'status':'private-text'})])).encode(),'cap-classification')]:
+            self.reset('private, no-store, max-age=30, extension=private-text')
+            self.gate.request = lambda _: (200,self.headers,payload)
+            info = {}
+            self.assertEqual(self.gate.get(POINT,'browser',info)[0],502)
+            self.assertEqual(info['reason'],reason)
+            self.assertEqual((info['ttl_s'],info['reuse_s'],info['policy']),(30,0,'no-store,private'))
+            self.assertNotIn('private-text',str(info))
+
     def test_headers_and_collection(self):
         self.headers.update({'age':'5','cache-control':'max-age=100, s-maxage=10'})
         self.read(0)

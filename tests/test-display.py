@@ -121,7 +121,11 @@ class Display(unittest.TestCase):
             m = message()
             m['properties'][field] = value
             self.assertFalse(check({},m))
-        self.assertFalse(check({},message(),updated=iso(-181)))
+        # Change age is independent of response age. Reject rollback and
+        # future metadata even if the HTTP response itself is fresh.
+        self.assertTrue(check({},message(),updated=iso(-181)))
+        self.assertFalse(check({'point':'point','updated':NOW-1},message(),updated=iso(-181)))
+        self.assertFalse(check({},message(),updated=iso(1)))
         self.assertFalse(check({},message(),pagination={'next':'page'}))
         self.assertFalse(check({},message(),{}))
 
@@ -316,6 +320,13 @@ class Display(unittest.TestCase):
             with patch.dict(headers, {'Retry-After':'17'}):
                 rejected()
                 self.assertEqual(state['provider_error'],'HTTP 429 rate limited retry after 17s')
+            response.status = 502
+            with patch.dict(headers, {'X-Portal-Reason':'collection-regression'}):
+                rejected()
+                self.assertEqual(state['relay']['reason'],'collection-regression')
+            with patch.dict(headers, {'X-Portal-Reason':'arbitrary payload'}):
+                rejected()
+                self.assertNotIn('reason',state['relay'])
             response.status = 503
             rejected()
             self.assertEqual(state['provider_error'],'HTTP 503')
