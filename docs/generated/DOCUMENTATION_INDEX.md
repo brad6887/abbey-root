@@ -60,6 +60,7 @@ domain-specific collections with dedicated discovery workflows.
 - [CLI Framework](../architecture/CLI_FRAMEWORK.md)
 - [Documentation Framework](../architecture/DOCUMENTATION_FRAMEWORK.md)
 - [edge01 Commissioning](../architecture/EDGE01_COMMISSIONING.md)
+- [Glass Onion local hosting](../architecture/GLASS_ONION_HOSTING.md)
 - [Methodology](../architecture/METHODOLOGY.md)
 - [Recommendation Algorithm](../architecture/RECOMMENDATION_ALGORITHM.md)
 - [Recurring Review Registry](../architecture/RECURRING_REVIEW_REGISTRY.md)
@@ -87,6 +88,7 @@ domain-specific collections with dedicated discovery workflows.
 
 - [Contributor Workflow](../runbooks/CONTRIBUTOR_WORKFLOW.md)
 - [Fact-Locked Voice Application](../runbooks/VOICE_APPLICATION.md)
+- [Glass Onion deployment and recovery](../runbooks/glass-onion.md)
 - [Monthly Linux Patching](../runbooks/linux-monthly-patching.md)
 - [Network identity onboarding](../runbooks/network-identity-onboarding.md)
 - [Network Interface Migration](../runbooks/network-interface-migration.md)

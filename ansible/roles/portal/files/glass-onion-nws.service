@@ -1,0 +1,18 @@
+[Unit]
+Description=Glass Onion local NWS request gate
+
+[Service]
+DynamicUser=yes
+StateDirectory=glass-onion-nws
+ExecStart=/usr/bin/python3 -B /opt/glass-onion/relay.py
+Restart=always
+RestartSec=3
+TasksMax=32
+MemoryMax=128M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

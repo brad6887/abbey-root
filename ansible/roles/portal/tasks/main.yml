@@ -1,0 +1,97 @@
+---
+- name: Verify pinned artifact on Rocky before transfer
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -B
+      - "{{ role_path }}/files/release.py"
+      - verify
+      - "{{ lookup('env','HOME') }}/portal-artifacts/{{ portal_release }}.zip"
+      - "{{ portal_release }}"
+      - "{{ portal_revision }}"
+      - "{{ portal_sha256 }}"
+  become: false
+  delegate_to: localhost
+  check_mode: false
+  changed_when: false
+  when: portal_action == 'deploy'
+
+- name: Inspect installed management tool
+  ansible.builtin.stat:
+    path: /opt/glass-onion/activate.py
+  register: portal_tool
+
+- name: Verify ownership before invoking a privileged local helper
+  ansible.builtin.command: /usr/bin/grep -qx 'Abbey portal v1' /opt/glass-onion/.owner
+  changed_when: false
+  check_mode: false
+  when: portal_tool.stat.exists
+
+- name: Read release history and test current local hosting
+  ansible.builtin.command: /usr/bin/python3 -B /opt/glass-onion/activate.py status
+  register: portal_before
+  changed_when: false
+  check_mode: false
+  failed_when: portal_before.rc != 0 and portal_action not in ['recover','provision','rollback']
+  when: portal_tool.stat.exists
+
+- name: Show target and retained recovery choices
+  ansible.builtin.debug:
+    msg:
+      target: "{{ inventory_hostname }}"
+      operation: "{{ portal_action }}"
+      prior: "{{ portal_before.stdout | default('unprovisioned') }}"
+      health_rc: "{{ portal_before.rc | default('unknown') }}"
+      requested: "{{ portal_release | default('unchanged') }}"
+
+- name: Provision dedicated hosting
+  ansible.builtin.import_tasks: provision.yml
+  when: portal_action == 'provision'
+
+- name: Require provisioning before release operations
+  ansible.builtin.assert:
+    that:
+      - portal_tool.stat.exists
+      - portal_action != 'rollback' or portal_release in (portal_before.stdout | from_json).rollback
+  when: portal_action not in ['provision','status']
+
+- name: Transfer and activate verified release
+  when: portal_action == 'deploy' and not ansible_check_mode
+  block:
+    - name: Allocate private incoming file
+      ansible.builtin.tempfile:
+        state: file
+        prefix: portal-
+      register: portal_upload
+      changed_when: false
+    - name: Copy controller artifact
+      ansible.builtin.copy:
+        src: "{{ lookup('env','HOME') }}/portal-artifacts/{{ portal_release }}.zip"
+        dest: "{{ portal_upload.path }}"
+        mode: '0600'
+      changed_when: false
+    - name: Reverify on target, switch and check local responses
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -B
+          - /opt/glass-onion/activate.py
+          - deploy
+          - "{{ portal_release }}"
+          - "{{ portal_upload.path }}"
+          - "{{ portal_revision }}"
+          - "{{ portal_sha256 }}"
+      register: portal_result
+      changed_when: "'activated' in portal_result.stdout"
+  always:
+    - name: Remove only this upload
+      ansible.builtin.file:
+        path: "{{ portal_upload.path }}"
+        state: absent
+      when: portal_upload.path is defined
+      changed_when: false
+
+- name: Restore validated release
+  ansible.builtin.command:
+    argv: "{{ ['/usr/bin/python3','-B','/opt/glass-onion/activate.py',portal_action] + ([portal_release] if portal_action == 'rollback' else []) }}"
+  when: portal_action in ['rollback','recover'] and not ansible_check_mode

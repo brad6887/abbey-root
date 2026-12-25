@@ -1,0 +1,20 @@
+---
+- name: Manage the dedicated local portal
+  hosts: portal_deployment_targets
+  gather_facts: false
+  become: true
+  vars:
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=yes -o UpdateHostKeys=no"
+  pre_tasks:
+    - name: Require an explicit single portal and operation
+      ansible.builtin.assert:
+        that:
+          - lookup('config', 'HOST_KEY_CHECKING') | bool
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname in groups['portals']
+          - portal_action | default('') in ['provision','status','deploy','rollback','recover']
+          - portal_action not in ['deploy','rollback'] or portal_release | default('') is match('^[0-9]+[.][0-9]+[.][0-9]+[-a-zA-Z0-9_.]*-[0-9a-f]{40}$')
+          - portal_action != 'deploy' or portal_sha256 | default('') is match('^[a-f0-9]{64}$')
+          - portal_action != 'deploy' or portal_revision | default('') is match('^[a-f0-9]{40}$')
+  roles:
+    - portal

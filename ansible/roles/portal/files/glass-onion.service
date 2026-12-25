@@ -1,0 +1,19 @@
+[Unit]
+Description=Glass Onion local nginx
+After=local-fs.target
+
+[Service]
+User=www-data
+RuntimeDirectory=glass-onion
+ExecStartPre=/usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.conf
+ExecStart=/usr/sbin/nginx -e stderr -c /opt/glass-onion/nginx.conf -g "daemon off;"
+ExecReload=/usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

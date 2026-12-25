@@ -1,9 +1,16 @@
 # Glass Onion
 
 Glass Onion is a dedicated household information portal. The HP desktop runs
-headless under the desk in its permanent location. The dashboard, weather,
-calendar, tasks, lab health, plant monitoring, recipes, timers, photo display
-and Clyde, Sonos and Apple Music integrations are planned. No kiosk is configured.
+headless under the desk in its permanent location. The independent application
+has a working dashboard, weather and visual alerts. It has not been deployed
+here. No kiosk is configured. Calendar, tasks, lab health, plant monitoring,
+recipes, timers, photo display and voice and music integrations remain planned.
+
+Only this portal is in `portal_deployment_targets`. See the
+[hosting architecture](../architecture/GLASS_ONION_HOSTING.md) and
+[release and recovery procedure](../runbooks/glass-onion.md).
+The initial read-only survey found no nginx installation or competing
+web listeners and about 209 GiB available. Recheck before installation.
 
 ## Equipment and installation
 

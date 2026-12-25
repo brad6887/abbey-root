@@ -1,0 +1,20 @@
+#!/bin/bash
+# Run from Abbey Root on Rocky with an independently approved release and digest.
+set -euo pipefail
+umask 077
+test "$(hostname -s)" = rocky-ansible01
+release=${1:?release id}
+revision=${2:?full revision}
+checksum=${3:?approved SHA-256}
+[[ $revision =~ ^[0-9a-f]{40}$ && $release =~ ^[0-9a-zA-Z._-]+-$revision$ ]]
+dir="$HOME/portal-artifacts"
+mkdir -p "$dir"
+incoming=$(mktemp "$dir/.incoming.XXXXXXXX")
+trap 'rm -f -- "$incoming"' EXIT
+scp -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+  "ubuntu-dev01:portal-artifacts/$release.zip" "$incoming"
+python3 -B "$(dirname "$0")/../../ansible/roles/portal/files/release.py" verify \
+  "$incoming" "$release" "$revision" "$checksum"
+if ! ln "$incoming" "$dir/$release.zip"; then
+  cmp "$incoming" "$dir/$release.zip"
+fi

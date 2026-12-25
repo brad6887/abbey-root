@@ -18,7 +18,7 @@
 |------|------------|--------|--------|----------|----------|
 | ai-worker01 | 192.168.1.87 | ai, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | Yes | Yes | 3 |
 | edge01 | 192.168.1.221 | edge_services, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | No | Yes | 1 |
-| glass-onion | 192.168.1.242 | portals | No | No | 0 |
+| glass-onion | 192.168.1.242 | portals, portal_deployment_targets | No | No | 0 |
 | rocky-ansible01 | 192.168.1.88 | automation, baseline_targets, ssh_trust_members, git_sync_targets | No | Yes | 0 |
 | sensor01 | 192.168.1.222 | sensors, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | No | No | 0 |
 | sites01 | 192.168.1.84 | web, baseline_targets, ssh_trust_members, git_sync_targets, patch_targets | No | Yes | 0 |
@@ -131,6 +131,7 @@ Glass Onion home dashboard
 **Inventory Groups**
 
 - portals
+- portal_deployment_targets
 
 **Purpose**
 

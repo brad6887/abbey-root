@@ -16,6 +16,7 @@ Generated automatically by Ansible.
 | lab-check.yml | No documentation found |
 | patch-host.yml | No documentation found |
 | patch-preflight.yml | No documentation found |
+| portal.yml | Provisions, verifies, activates and rolls back explicitly enrolled portal releases. |
 | sensors.yml | No documentation found |
 | site.yml | Applies the enrolled baseline and runs platform-specific plays. |
 | ssh-audit.yml | No documentation found |
@@ -41,6 +42,7 @@ Generated automatically by Ansible.
 | issue | Manages the system login banner in /etc/issue. |
 | labtest | Deploys an Ansible-managed nginx test container. |
 | motd | Manages the message of the day shown after login. |
+| portal | Manages dedicated loopback nginx, the NWS relay and verified local releases. |
 | sensor | Configures Abbey environmental sensor nodes for USB serial sensors. |
 | static_site_host | Configures internal Rocky Linux hosts for static website hosting with native |
 | time | Configures system timezone and time synchronization. |

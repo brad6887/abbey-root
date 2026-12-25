@@ -1,6 +1,6 @@
 # Abbey Root Project Status
 
-Last Updated: 2026-08-14
+Last Updated: 2026-12-25
 
 ---
 
@@ -97,6 +97,9 @@ Completed
 - Linux virtual machines deployed.
 - VM templates established.
 - Infrastructure managed through Git and Ansible.
+- [Glass Onion deployment automation](../runbooks/glass-onion.md) has
+  isolated release, rollback and offline browser coverage. First host
+  provisioning and physical acceptance remain pending approval.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

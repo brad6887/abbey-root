@@ -1,0 +1,112 @@
+---
+- name: Refuse conflicting hosts, paths, packages or sockets before claiming this installation
+  ansible.builtin.shell: |
+    set -eu
+    . /etc/os-release
+    test "$ID" = ubuntu
+    if ! grep -qx 'Abbey portal v1' /opt/glass-onion/.owner 2>/dev/null; then
+      for p in /opt/glass-onion /srv/glass-onion /run/glass-onion /etc/nginx /var/lib/glass-onion-nws \
+        /etc/systemd/system/nginx.service /etc/systemd/system/glass-onion*.service; do
+        test ! -e "$p" && test ! -L "$p" || exit 1
+      done
+      ! command -v nginx || exit 1
+      test -z "$(ss -Hlnt 'sport = :8080 or sport = :18080 or sport = :80 or sport = :443')"
+    fi
+  check_mode: false
+  changed_when: false
+
+- name: Provision only after explicit preflight
+  when: not ansible_check_mode
+  block:
+    - name: Create dedicated root-owned paths
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      loop:
+        - /opt/glass-onion
+        - /srv/glass-onion
+        - /srv/glass-onion/releases
+
+    - name: Identify Abbey-owned installation
+      ansible.builtin.copy:
+        content: "Abbey portal v1\n"
+        dest: /opt/glass-onion/.owner
+        mode: '0644'
+
+    - name: Mask vendor unit before package scripts can start a default site
+      ansible.builtin.file:
+        src: /dev/null
+        dest: /etc/systemd/system/nginx.service
+        state: link
+
+    - name: Load vendor mask
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Install native nginx with package service starts denied
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        policy_rc_d: 101
+        install_recommends: false
+
+    - name: Install portal tools and units
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ '/etc/systemd/system/' if item.endswith('.service') else '/opt/glass-onion/' }}{{ item }}"
+        mode: '0644'
+        owner: root
+        group: root
+      loop:
+        - release.py
+        - activate.py
+        - relay.py
+        - glass-onion-nws.service
+        - glass-onion.service
+      register: portal_files
+
+    - name: Prepare nginx runtime paths before initial configuration test
+      ansible.builtin.file:
+        path: /run/glass-onion
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0750"
+
+    - name: Stage candidate configuration for testing as the runtime user
+      ansible.builtin.copy:
+        src: nginx.conf
+        dest: /opt/glass-onion/nginx.candidate
+        mode: '0644'
+
+    - name: Test candidate before replacement
+      ansible.builtin.command: runuser -u www-data -- /usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.candidate
+      changed_when: false
+
+    - name: Promote the tested configuration
+      ansible.builtin.copy:
+        remote_src: true
+        src: /opt/glass-onion/nginx.candidate
+        dest: /opt/glass-onion/nginx.conf
+        mode: preserve
+      register: portal_config
+
+    - name: Start independent loopback services
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        enabled: true
+        name: "{{ item }}"
+        state: "{{ 'restarted' if portal_files.changed or portal_config.changed else 'started' }}"
+      loop:
+        - glass-onion-nws.service
+        - glass-onion.service
+
+    - name: Confirm local startup
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ item }}"
+        timeout: 10
+      loop: [8080, 18080]

@@ -46,6 +46,10 @@ Generated automatically by Ansible.
 - sites01
 - ubuntu-dev01
 
+### portal_deployment_targets
+
+- glass-onion
+
 ### portals
 
 - glass-onion

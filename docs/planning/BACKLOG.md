@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 182 complete · 245 pending · 427 total
+> **Backlog Status:** 182 complete · 247 pending · 429 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -125,6 +125,8 @@ Ongoing practices, design principles, and general areas of improvement belong in
 
 ## Infrastructure
 
+- [ ] Manage administrative sudoers drop-ins only for explicitly enrolled hosts. Validate with visudo before activation and verify continued administrative access and recovery.
+- [ ] Make the post-reboot patch health gate tolerate transient D-state processes with bounded resampling. Preserve diagnostics and fail if blocked tasks persist.
 - [ ] Retire the legacy update playbook or align it with patch enrollment and verify controller exclusion.
 - [ ] Review desktop package, shell, time and banner behavior on Glass Onion and record a baseline enrollment decision.
 - [ ] Demonstrate automatic NetworkManager rollback after a missed confirmation on a Wi-Fi-only host with local console access. Verify persistent settings and SSH recovery.

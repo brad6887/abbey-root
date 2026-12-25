@@ -1,0 +1,190 @@
+# Glass Onion deployment and recovery
+
+These are operator instructions for a separately approved deployment. No
+physical deployment has been performed. Keep local console recovery available
+before the first installation. Do not change Wi-Fi, DNS, sudo, kiosk settings
+or general fleet enrollment as part of this procedure.
+
+## Ownership and release contract
+
+Glass Onion owns React, the lockfile, launcher, tests, version and runtime
+location schema. Abbey Root owns the [portal role](../../ansible/roles/portal/),
+[play](../../ansible/playbooks/portal.yml), transfer, service units, relay and
+health gates. See the [host reference](../reference/GLASS_ONION.md) and the
+application's docs/architecture/NWS_ALERTS.md. Review changes to the asset
+allowlist, location schema or API contract before admitting another release.
+Only retain revisions compatible with the same relay contract.
+
+The first candidate uses the application's actual prerelease version.
+Record the full approved revision and expected archive digest independently
+in the release review. A checksum sent beside an archive alone cannot
+authenticate it. Keep verified artifacts off Git and retain recovery copies
+for the last three deployments.
+
+## Prepare on Ubuntu Dev
+
+Use the approved Abbey revision and a clean application checkout. Require
+Node via nvm, project browser binaries and libraries, Python 3.12+, npm
+registry access and free loopback port 4173. The development preview on
+5173 may stay running at the same revision. Check available memory first.
+Run only one build at a time. Do not run other browser suites concurrently.
+
+~~~bash
+cd /home/bcooke/git/abbey-root
+free -h
+rev=094ab6603578bd4f2efb1fb4227065696d0be457
+rid=0.1.0-dev-$rev
+mkdir -p -m 700 ~/portal-artifacts
+bash scripts/portal/build "$rev" ~/portal-artifacts
+(cd ~/portal-artifacts && sha256sum -c "$rid.sha256")
+~~~
+
+The builder exports HEAD into a private temporary directory. It runs npm ci,
+type checking, lint, unit tests, Chromium and Firefox with one worker, and
+the production build. It borrows the application browser installation.
+Packaged files are index.html, fingerprinted JS and CSS, location.json and
+a canonical release.json with version, revision, release ID and SHA-256 per
+runtime file. ZIP entries use fixed timestamps. Existing archives are never
+replaced. For a repeat build use a new private output directory outside git
+and compare before transferring. Stop on digest drift.
+
+## Retrieve on Rocky
+
+Require a clean reviewed controller checkout, normal inventory Vault access,
+strict known keys for both hosts and the existing Rocky to Ubuntu Dev SSH
+path. Verify identities out of band on any host-key error. There is no
+target Git checkout, GitHub credential or Ubuntu Dev to portal trust.
+
+~~~bash
+cd /home/bcooke/git/abbey-root
+rev=094ab6603578bd4f2efb1fb4227065696d0be457
+rid=0.1.0-dev-$rev
+sha=8ad6174f460c4e2e67425dd91824cb134715f90d8e44e6bcf392ba24e1c4b09a
+bash scripts/portal/retrieve "$rid" "$rev" "$sha"
+python3 -B ansible/roles/portal/files/release.py verify \
+  ~/portal-artifacts/"$rid.zip" "$rid" "$rev" "$sha"
+~~~
+
+The digest above identifies the isolated build. Reconfirm it against the
+approved release before use. Retrieval verifies before linking the private
+controller copy. The deployment verifies again on Rocky and the target.
+
+## First installation and activation on Rocky
+
+Use Bash in the same shell. Stop at each failure. Confirm target, proposed
+revision, prior validated ID and rollback choices before authorizing mutation.
+Check mode inspects preconditions and the controller artifact where relevant.
+It skips package installation, service changes, upload and activation.
+
+~~~bash
+cd /home/bcooke/git/abbey-root/ansible
+export ANSIBLE_HOST_KEY_CHECKING=True
+portal=(ansible-playbook playbooks/portal.yml --limit glass-onion)
+candidate=(-e portal_action=deploy -e "portal_release=$rid" \
+  -e "portal_revision=$rev" -e "portal_sha256=$sha")
+ansible-playbook playbooks/portal.yml --list-hosts
+"${portal[@]}" -e portal_action=status
+"${portal[@]}" -e portal_action=provision --check
+~~~
+
+Confirm the target has a suitable nginx package candidate and CA bundle,
+Python 3, systemd, runuser, ss and www-data. Confirm no competing web server,
+vendor overrides or port ownership. Ensure traditional sudo and normal Vault
+escalation work. Core 2.16 with managed Python 3.14 still needs physical
+module validation. After explicit approval, run each line separately.
+
+~~~bash
+"${portal[@]}" -e portal_action=provision
+ansible glass-onion -b -m command -a 'systemctl is-enabled nginx.service'
+ansible glass-onion -b -m command -a 'systemctl is-active glass-onion glass-onion-nws'
+ansible glass-onion -m command -a 'ss -Hlnt'
+"${portal[@]}" "${candidate[@]}" --check
+"${portal[@]}" "${candidate[@]}"
+"${portal[@]}" -e portal_action=status
+~~~
+
+Expect the vendor unit to report masked with a nonzero exit. Stop if it
+is enabled or running. Expect exactly two new listeners on 127.0.0.1 ports
+8080 and 18080 and none on 80 or 443. Verify again after an authorized reboot.
+Provisioning masks the vendor service before apt, denies package service
+starts with policy code 101 and never loads default sites. Leave the mask
+in place. The dedicated www-data unit tests its own configuration before
+startup or reload. It uses one worker, immutable asset caching and no-store
+HTML and JSON. The initial unactivated site has no dashboard to serve.
+A release switch needs no service reload.
+
+## Acceptance and outages
+
+The local activation gate checks nginx syntax, listeners, MIME types and
+exact bytes for the page, metadata, runtime config and referenced assets.
+A deliberately invalid point must reach the healthy relay and return 400.
+No external request is needed. Repeating the release checks serving health
+without switching. Refresh the browser after a switch since existing tabs
+retain loaded code.
+
+For Mac review use an already authorized SSH path. Substitute the Rocky
+alias and target from inventory if these change. The target key must already
+be trusted. Keep the development tunnel on 5173 separate.
+
+~~~bash
+ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes \
+  -J rocky-ansible01 -L 127.0.0.1:18081:127.0.0.1:8080 bcooke@192.168.1.242
+~~~
+
+Open http://127.0.0.1:18081/ in Chromium and Firefox. Confirm the release
+ID at /release.json, dashboard rendering, location and Weather Alerts
+status. Check a normal in-app refresh without rapid polling. External
+requests made directly by the browser use the reviewing computer's network.
+Test the eventual physical display, offline restart, connectivity recovery
+and kiosk behavior separately. A failed external forecast or alert feed
+alone is not grounds for rollback. Glass Onion supplements official warnings
+and must never be the sole notification mechanism.
+
+## Rollback and interruption
+
+Use the exact retained identifier from status. In the same Rocky shell run
+
+~~~bash
+read -r -p 'Retained release ID: ' previous
+"${portal[@]}" -e portal_action=rollback -e "portal_release=$previous" --check
+"${portal[@]}" -e portal_action=rollback -e "portal_release=$previous"
+"${portal[@]}" -e portal_action=status
+~~~
+
+Under /srv/glass-onion the root-owned releases directory is read-only to
+nginx. A lock serializes activation. An atomic current symlink selects the
+assets and location together. The relay rereads the active point per request.
+History commits after successful checks. Only the current and two previous
+validated releases are retained. Failed checks restore the preceding link
+or remove current on first failure. A damaged retained release fails
+verification. Quarantine damaged or abandoned files only after operator
+review. Never delete current, history or a retained rollback directory.
+
+After an interrupted switch inspect current, .history and service logs.
+If current disagrees with the last validated ID, first confirm history
+is intact. Use the following to restore that ID. With no history this
+removes the unconfirmed first activation.
+
+~~~bash
+"${portal[@]}" -e portal_action=recover --check
+"${portal[@]}" -e portal_action=recover
+"${portal[@]}" -e portal_action=status
+~~~
+
+A stopped transfer may leave a private upload, .stage- directory or an
+unreferenced candidate. Compare manifests and check for running operations
+before manual cleanup. Identical complete candidates can be reused. If
+service health itself is broken, repair the approved hosting revision and
+repeat status. Application rollback does not downgrade nginx or systemd units.
+
+## Isolated verification
+
+Run python3 -B tests/test-portal.py for deterministic release and relay
+tests. On Ubuntu Dev select the application's pinned Node through nvm.
+Pass a disposable nginx binary, its mime.types, the ZIP and approved SHA
+to python3 -B tests/portal-http.py. This uses ephemeral loopback ports,
+a mocked upstream and one browser at a time. On Rocky after retrieval use
+ANSIBLE_HOST_KEY_CHECKING=True python3 tests/portal-controller.py with
+the release ID, revision and digest as positional arguments. It redirects
+tasks to a local temporary fixture, disables provisioning and replaces only
+the host health gate. Run python3 tests/test-enrollment.py separately.
