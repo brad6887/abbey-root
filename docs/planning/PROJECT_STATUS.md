@@ -97,9 +97,10 @@ Completed
 - Linux virtual machines deployed.
 - VM templates established.
 - Infrastructure managed through Git and Ansible.
-- [Glass Onion deployment automation](../runbooks/glass-onion.md) has
-  isolated release, rollback and offline browser coverage. First host
-  provisioning and physical acceptance remain pending approval.
+- [Glass Onion](../reference/GLASS_ONION.md) serves its first production
+  release locally. Automated checks passed and Brad accepted the production
+  display on December 25, 2026. Reboot verification, kiosk startup and
+  audio integration remain open.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

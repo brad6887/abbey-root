@@ -1,16 +1,19 @@
 # Glass Onion
 
 Glass Onion is a dedicated household information portal. The HP desktop runs
-headless under the desk in its permanent location. The independent application
-has a working dashboard, weather and visual alerts. It has not been deployed
-here. No kiosk is configured. Calendar, tasks, lab health, plant monitoring,
+under the desk with an active Ubuntu graphical session. The independent application
+serves the dashboard, weather and visual alerts locally. No kiosk is configured.
+Open [the production display](http://127.0.0.1:8080/) in Firefox on this host.
+
+Calendar, tasks, lab health, plant monitoring,
 recipes, timers, photo display and voice and music integrations remain planned.
 
 Only this portal is in `portal_deployment_targets`. See the
 [hosting architecture](../architecture/GLASS_ONION_HOSTING.md) and
 [release and recovery procedure](../runbooks/glass-onion.md).
-The initial read-only survey found no nginx installation or competing
-web listeners and about 209 GiB available. Recheck before installation.
+The [first production deployment](../session-updates/2026-12-25-glass-onion-first-production.md)
+passed automated acceptance on December 25, 2026. Use the runbook status
+operation to identify the active revision and available recovery choices.
 
 ## Equipment and installation
 
@@ -22,8 +25,13 @@ web listeners and about 209 GiB available. Recheck before installation.
 | Ubuntu Desktop | 26.04.1 LTS (Resolute Raccoon), installation kernel 7.0.0-56-generic |
 | Desktop stack | GNOME on Wayland, GDM and PipeWire |
 
-The LG 27U41YA-B 27-inch 1080p display and Sonos Ray await wall mounting.
-The rotating monTEK mount, Ray mount and USB extension were ordered.
+The LG 27U41YA-B 27-inch monitor and Sonos Ray are wall-mounted.
+The monitor uses Portrait Left at 1080 × 1920, 60 Hz and 100% scale.
+Brad approved the development preview at close and medium distances
+and confirmed that essential information is readable across the room.
+Brad also accepted the production application on this display on December 25,
+2026. [Kiosk and display management](../planning/BACKLOG.md#infrastructure)
+remain planned. Audio integration is deferred.
 A Yealink SP92 USB speakerphone without the Bluetooth dongle is planned.
 
 Ubuntu was installed December 23, 2026. OS and Snap updates, OpenSSH and

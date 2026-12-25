@@ -60,7 +60,6 @@ the deadline if throttling persists after restart.
 Budget roughly 1 MiB for three releases at the reviewed build size plus
 package space, transfer and staging. Allow tens of MiB for local services
 and a larger allowance for browser rendering. The relay caps response
-bodies at 2 MB, tasks at 32 and service memory at 128 MiB. These are design
-limits and estimates, not physical measurements. Verify memory, service
-restarts, package scripts, socket exposure and kiosk recovery separately
-on the actual desktop after approval.
+bodies at 2 MB, tasks at 32 and service memory at 128 MiB. The [first deployment record](../session-updates/2026-12-25-glass-onion-first-production.md)
+includes measured usage and listener checks. Validate restart behavior at
+the next approved reboot. Kiosk recovery remains separate work.

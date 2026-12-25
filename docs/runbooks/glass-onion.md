@@ -1,8 +1,10 @@
 # Glass Onion deployment and recovery
 
-These are operator instructions for a separately approved deployment. No
-physical deployment has been performed. Keep local console recovery available
-before the first installation. Do not change Wi-Fi, DNS, sudo, kiosk settings
+Each deployment needs explicit approval. Keep local console recovery
+available. The [initial installation](../session-updates/2026-12-25-glass-onion-first-production.md)
+is complete. For application updates, use status and the candidate steps
+below. Reserve provisioning for new installations or approved hosting changes.
+Do not change Wi-Fi, DNS, sudo, kiosk settings
 or general fleet enrollment as part of this procedure.
 
 ## Ownership and release contract
@@ -65,7 +67,7 @@ python3 -B ansible/roles/portal/files/release.py verify \
   ~/portal-artifacts/"$rid.zip" "$rid" "$rev" "$sha"
 ~~~
 
-The digest above identifies the isolated build. Reconfirm it against the
+The digest above identifies the first production release. Reconfirm it against the
 approved release before use. Retrieval verifies before linking the private
 controller copy. The deployment verifies again on Rocky and the target.
 
@@ -90,8 +92,9 @@ ansible-playbook playbooks/portal.yml --list-hosts
 Confirm the target has a suitable nginx package candidate and CA bundle,
 Python 3, systemd, runuser, ss and www-data. Confirm no competing web server,
 vendor overrides or port ownership. Ensure traditional sudo and normal Vault
-escalation work. Core 2.16 with managed Python 3.14 still needs physical
-module validation. After explicit approval, run each line separately.
+escalation work. Core 2.16.16 completed this workflow with managed Python 3.14.4.
+The combination remains outside the supported range.
+After explicit approval, run each line separately.
 
 ~~~bash
 "${portal[@]}" -e portal_action=provision
@@ -122,6 +125,13 @@ No external request is needed. Repeating the release checks serving health
 without switching. Refresh the browser after a switch since existing tabs
 retain loaded code.
 
+For physical acceptance open http://127.0.0.1:8080/ in Firefox on the
+portal itself. Close only the temporary preview tunnels, reload and confirm
+the dashboard, live clock, local forecast and Weather Alerts check time.
+Browser preferences are separate from the development origin. If a second
+client hits the shared request gate, allow the next automatic check before
+diagnosing an outage. An unverified check never confirms zero alerts.
+
 For Mac review use an already authorized SSH path. Substitute the Rocky
 alias and target from inventory if these change. The target key must already
 be trusted. Keep the development tunnel on 5173 separate.
@@ -135,7 +145,7 @@ Open http://127.0.0.1:18081/ in Chromium and Firefox. Confirm the release
 ID at /release.json, dashboard rendering, location and Weather Alerts
 status. Check a normal in-app refresh without rapid polling. External
 requests made directly by the browser use the reviewing computer's network.
-Test the eventual physical display, offline restart, connectivity recovery
+Test offline restart, connectivity recovery
 and kiosk behavior separately. A failed external forecast or alert feed
 alone is not grounds for rollback. Glass Onion supplements official warnings
 and must never be the sole notification mechanism.

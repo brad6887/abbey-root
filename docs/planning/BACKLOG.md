@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 182 complete · 247 pending · 429 total
+> **Backlog Status:** 184 complete · 256 pending · 440 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -125,6 +125,17 @@ Ongoing practices, design principles, and general areas of improvement belong in
 
 ## Infrastructure
 
+- [x] Provision and activate the first verified Glass Onion release and validate local serving, weather and alert handling.
+- [x] Record physical acceptance of the Glass Onion production dashboard on the mounted portrait display (December 25, 2026).
+- [ ] Verify Glass Onion service startup, vendor mask and loopback listeners after the next authorized reboot.
+- [ ] Configure a dedicated non-administrative Glass Onion kiosk account with automatic graphical login. Disable automatic screen locking and idle blanking only for that account. Preserve administrative account security and SSH access.
+- [ ] Start Firefox automatically in full-screen mode at the local production dashboard and restore it after a browser crash.
+- [ ] Investigate DDC/CI support for hardware brightness control on the mounted monitor.
+- [ ] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
+- [ ] Wake the display for critical weather warnings even during scheduled display-off hours.
+- [ ] Check BIOS support for automatic recovery after power restoration and, if supported, verify recovery through dashboard startup.
+- [ ] Evaluate presence detection for Glass Onion display management.
+- [ ] Verify future touchscreen compatibility for the portrait dashboard and kiosk controls.
 - [ ] Manage administrative sudoers drop-ins only for explicitly enrolled hosts. Validate with visudo before activation and verify continued administrative access and recovery.
 - [ ] Make the post-reboot patch health gate tolerate transient D-state processes with bounded resampling. Preserve diagnostics and fail if blocked tasks persist.
 - [ ] Retire the legacy update playbook or align it with patch enrollment and verify controller exclusion.
