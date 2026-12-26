@@ -1,4 +1,4 @@
-# commute-contract: 6B
+# commute-contract: appliance
 """Appliance entry point. Application imports are pinned together with this file."""
 import hashlib
 import json
@@ -15,6 +15,7 @@ from threading import Thread
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import budget
+import commissioning
 import here
 import policy
 import service
@@ -70,13 +71,13 @@ class Paused(here.Here):
 
 def serve(api, port=18081):
     with service.LocalServer(api, port) as server:
-        if api.provider.purpose == 'routine':
+        if api is not None and api.provider.purpose == 'routine':
             for ident in api.profiles:
                 Thread(target=service.poll, args=(api, ident), daemon=True).start()
         server.serve_forever()
 
 
-def commission(cfg, adapter, ledger, ident, day, clock=time.time):
+def commission(cfg, adapter, ledger, ident, day, clock=time.time, attempts=3):
     """Only eligibility and departure use the travel day. Charge the wall clock."""
     profile, = [p for p in cfg['profiles'] if p['id'] == ident]
     require(policy.eligible(profile, cfg['holidays'], day))
@@ -92,9 +93,12 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time):
     if adapter.cost(profile):
         return dict(status='staged-resolution-required')
     fixes = adapter.prepare(profile, None, clock) if adapter.directory else None
+    if fixes:
+        expires = min([expires]+[fix.expires for fix in fixes.values()])
+        deadline = min([deadline]+[fix.deadline for fix in fixes.values()])
     routes = []
     retried = comparison = False
-    for attempt in range(3):
+    for attempt in range(policy.number(attempts,1,3)):
         stamp = int(clock())
         require(now <= stamp < min(now+30, times[0]))
         start = time.monotonic()
@@ -131,17 +135,25 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time):
         if not result:
             return dict(status='no-safe-route')
         advice = {k: result[k] for k in ('route', 'total', 'stop', 'savings')}
+        if adapter.cached_only:
+            advice.update(driving=result['driving'],typical=result['typical'],
+                          dwellVerified=True,tollScreen='passed',managedLaneScreen='passed')
         row = dict(status=quota, attempts=attempt+1, advice=advice, simulated=not adapter.live,
                    acquiredAt=now, expiresAt=expires)
         output = here.credited(row)
         if not stamp <= clock() < expires or time.monotonic() >= deadline:
             return dict(status='expired')
         return output
-    raise ValueError()
+    return dict(status='attempt-limit')
 
 
 def main(action, *args):
     os.umask(0o077)
+    if action == 'serve' and 'COMMUTE_ACQUIRE' not in os.environ and ROOT.parent.is_dir() and not ROOT.exists():
+        require('CREDENTIALS_DIRECTORY' not in os.environ and not ROOT.is_symlink())
+        require(all(entry.name == 'private' for entry in ROOT.parent.iterdir()))
+        require(not any(LEDGER.parent.iterdir()))
+        return serve(None)
     cfg, data, digest = configuration(ROOT.parent / "incoming" if action == "validate" else ROOT)
     if action in ("check", "validate"):
         print(digest, here.fingerprint(cfg, data))
@@ -154,12 +166,35 @@ def main(action, *args):
     if action == 'serve':
         require(Path('/etc/systemd/system/glass-commute.service.d/90-acquisition.conf').is_file())
     audit(LEDGER, cfg)
+    if action == 'reconcile':
+        commissioning.reconcile(LEDGER,cfg,int(time.time()))
+        return
+    summary = commissioning.balance(LEDGER,cfg,int(time.time()))
     if action == 'audit':
+        print(json.dumps(summary))
+        return
+    if action == 'stage':
+        directory = Path(os.environ['CREDENTIALS_DIRECTORY'])
+        grant = json.loads(here.private(directory/'approval'))
+        key = here.appliance_key()
+        require(key.is_file() and not key.is_symlink() and key.stat().st_uid==os.getuid()
+                and not key.stat().st_mode & 0o077 and 16 <= key.stat().st_size <= 258)
+        def confirm(word):
+            require(input('Confirm '+word+': ')==word)
+        def emit(row):
+            print(json.dumps(row),flush=True)
+        state = commissioning.staged(cfg,data,LEDGER,digest,BASE.name,grant,commission,confirm,emit)
+        emit(dict(status=state))
+        require(state in ('complete','resolved'))
         return
     require(action in ('probe', 'serve'))
     credentials = Path(os.environ['CREDENTIALS_DIRECTORY'])
     approval = json.loads(here.private(credentials/'approval'))
     require(type(approval) is dict and 'application' in approval)
+    if action=='probe':
+        now=int(time.time())
+        expiry=policy.number(approval.pop('expires'),now+1,now+30)
+        commissioning.claim(LEDGER,approval.pop('token'),now)
     consent = approval.pop('application')
     require(approval == dict(configuration=digest, release=BASE.name, units=data['units'],
                              purpose=[action, *args]) and type(approval['units']) is int)
@@ -177,6 +212,12 @@ def main(action, *args):
         if action == 'serve':
             return serve(service.routine(cfg, data, LEDGER, consent))
         adapter = here.Here(cfg, data, here.exchange, authorization=consent, purpose='probe')
+        def bounded(params):
+            require(time.time() < expiry)
+            result = here.exchange(params)
+            require(time.time() < expiry)
+            return result
+        adapter.transport = bounded
         ident, travel = args
         print(json.dumps(commission(cfg, adapter, LEDGER, int(ident), date.fromisoformat(travel))))
 

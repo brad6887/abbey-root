@@ -48,10 +48,10 @@ def write(target, source, public_group=False):
 
 
 def command(action, *args):
-    if action != 'probe':
+    if action not in ('probe','stage'):
         return dispatch(action, *args)
     # Consume before preflight so failures cannot leave a reusable probe.
-    approval = PRIVATE/'once.json'
+    approval = PRIVATE/('stage.json' if action=='stage' else 'once.json')
     safe(approval)
     with tempfile.TemporaryDirectory(dir='/run') as tmp:
         once = Path(tmp)/'approval'
@@ -89,12 +89,18 @@ def dispatch(action, *args, once=None):
         return
     run(*local, 'check')
     marker = PRIVATE/'ledger-created'
+    require((BASE/'current/commissioning.py').is_file())
     if action == 'initialize':
         confirm('RECONCILED')
         marker.touch(mode=0o600, exist_ok=False)
         run(*local, 'initialize-reconciled')
+        run(*local, 'reconcile')
         return
     require(marker.is_file())
+    if action == 'reconcile':
+        confirm('IMPORT-PHASE1')
+        run(*local,'reconcile')
+        return
     run(*local, 'audit')
     if action == 'audit':
         return
@@ -106,18 +112,18 @@ def dispatch(action, *args, once=None):
         shutil.copyfile(BASE/'acquisition.conf', GATE)
         run('systemctl', 'daemon-reload')
         return
-    require(action == 'probe' and len(args) == 2 and args[0] in ('1','2')
-            and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', args[1]))
+    require((action=='stage' and not args) or (action == 'probe' and len(args) == 2 and args[0] in ('1','2')
+            and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', args[1])))
     require(once is not None)
-    confirm('PROBE')
+    confirm('STAGE' if action=='stage' else 'PROBE')
     run('systemd-run', '--quiet', '--collect', '--wait', '--pipe',
         '--unit=glass-commute-commission', '--uid='+USER, '--gid='+USER,
-        '-p', 'RuntimeMaxSec=30', '-p', 'TimeoutStopSec=2', '-p', 'LimitCORE=0',
+        '-p', ('RuntimeMaxSec=180' if action=='stage' else 'RuntimeMaxSec=30'), '-p', 'TimeoutStopSec=2', '-p', 'LimitCORE=0',
         '-p', 'PrivateTmp=yes', '-p', 'ProtectHome=yes', '-p', 'PrivateDevices=yes',
         '-p', 'ProtectSystem=strict', '-p', 'ReadWritePaths=/var/lib/glass-commute',
         '-p', 'NoNewPrivileges=yes', '-p', 'UMask=0077', '-p', 'SocketBindDeny=any',
         '-p', 'LoadCredential=approval:'+str(once),
-        '-p', 'LoadCredential=here-api-key:'+str(key), *RUNTIME, 'probe', *args)
+        '-p', 'LoadCredential=here-api-key:'+str(key), *RUNTIME, action, *args)
 
 
 if __name__ == '__main__':

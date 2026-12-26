@@ -101,6 +101,7 @@
     - /etc/systemd/system/glass-commute.service.d/90-acquisition.conf
     - /etc/glass-commute/private/routine.json
     - /etc/glass-commute/private/once.json
+    - /etc/glass-commute/private/stage.json
   register: withdrawal
   when: commute_action == 'disable'
 

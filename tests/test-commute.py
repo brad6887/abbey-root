@@ -43,6 +43,24 @@ import here_preview
 
 
 class Deployment(unittest.TestCase):
+    def test_first_boot(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            root = Path(tmp)/'etc'
+            root.mkdir()
+            (root/'private').mkdir()
+            state = Path(tmp)/'state'
+            state.mkdir()
+            with patch.object(runtime,'ROOT',root/'current'), patch.object(runtime,'LEDGER',state/'ledger'), patch.object(runtime,'serve') as serve:
+                runtime.main('serve')
+                serve.assert_called_once_with(None)
+                self.assertFalse(list(state.iterdir()))
+                with patch.dict(os.environ, COMMUTE_ACQUIRE='approved'), self.assertRaises(FileNotFoundError):
+                    runtime.main('serve')
+                (root/'current').symlink_to('missing')
+                with self.assertRaises(ValueError):
+                    runtime.main('serve')
+                serve.assert_called_once()
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -57,6 +75,179 @@ class Deployment(unittest.TestCase):
 
     def probe(self, day=None):
         return runtime.commission(self.cfg,self.adapter,self.path,1,day or self.monday,lambda:self.clock)
+
+    def staged(self, change=None, *, ids=None, transport=None, confirm=None, seed=True):
+        stage=runtime.commissioning
+        data=here_preview.addresses()
+        for loc in data['locations'].values():
+            loc.update(source='independent',retention='authorized-private')
+        if seed:
+            stage.reconcile(self.path,self.cfg,int(self.clock))
+        def consent(purpose):
+            return dict(provider='HERE',configuration=runtime.here.fingerprint(self.cfg,data),
+                        purpose=purpose,approved=['household','dedicated-app-and-key','entitlement',
+                        'metering','visible-credit-and-supplier-link','http-expiry',
+                        'address-resolution','product-limits','one-shot'])
+        grant=dict(configuration='fixture',release=SHA,issued=int(self.clock),expires=int(self.clock)+150,
+                   token='a'*32,profiles=ids or [1,2],geocodes=6 if not ids else 4,
+                   searches=1,resolution=consent('resolve'),
+                   routing=dict(date=self.monday.isoformat(),attempts={'1':3},approval=consent('probe')))
+        if change:
+            change(grant)
+        self.events=[]
+        self.calls=[]
+        def simulate(product,params):
+            self.calls.append(product)
+            if transport:
+                return transport(product,params)
+            if product=='time_aware':
+                return here_preview.simulate(params)
+            return here_preview.geocode(product,params,self.clock)
+        return stage.staged(self.cfg,data,self.path,'fixture',SHA,grant,runtime.commission,
+                            confirm or (lambda _:None),self.events.append,lambda:self.clock,simulate)
+
+    def test_stage_entry(self):
+        import time
+        from contextlib import ExitStack
+        import io
+        data=here_preview.addresses()
+        for loc in data['locations'].values():
+            loc.update(source='independent',retention='authorized-private')
+        now=int(time.time())
+        runtime.commissioning.reconcile(self.path,self.cfg,now)
+        grant=dict(configuration='fixture',release=SHA,issued=now,expires=now+120,
+                   token='9'*32,profiles=[1],geocodes=4,searches=1,routing=None,
+                   resolution=dict(provider='HERE',configuration=runtime.here.fingerprint(self.cfg,data),
+                   purpose='resolve',approved=['household','dedicated-app-and-key','entitlement','metering',
+                   'visible-credit-and-supplier-link','http-expiry','address-resolution','product-limits','one-shot']))
+        approval=self.root/'approval'
+        approval.write_text(json.dumps(grant))
+        approval.chmod(0o600)
+        key=self.root/'fake'
+        with ExitStack() as ctx:
+            ctx.enter_context(patch.multiple(runtime,LEDGER=self.path,BASE=Path('/fixture')/SHA))
+            ctx.enter_context(patch.object(runtime,'configuration',return_value=(self.cfg,data,'fixture')))
+            ctx.enter_context(patch.dict(os.environ,dict(CREDENTIALS_DIRECTORY=str(self.root)),clear=True))
+            ctx.enter_context(patch.object(runtime.here,'appliance_key',return_value=key))
+            exchange=ctx.enter_context(patch.object(runtime.here,'request',side_effect=here_preview.geocode))
+            ctx.enter_context(patch('builtins.input',return_value='RESOLVE'))
+            output=ctx.enter_context(patch('sys.stdout',new_callable=io.StringIO))
+            with self.assertRaises(ValueError):
+                runtime.main('stage')
+            exchange.assert_not_called()
+            key.write_text('fictional-commissioning-placeholder')
+            key.chmod(0o600)
+            runtime.main('stage')
+            self.assertEqual(exchange.call_count,5)
+            self.assertIn('resolved',output.getvalue())
+            self.assertNotIn('placeholder',output.getvalue())
+            self.assertNotIn('Sampleville',output.getvalue())
+
+    def test_stage_both(self):
+        self.assertEqual(self.staged(),'complete')
+        self.assertEqual(self.calls.count('geocode'),6)
+        self.assertEqual(self.calls.count('search'),1)
+        self.assertEqual(self.calls.count('time_aware'),2)
+        results=[e for e in self.events if 'result' in e]
+        self.assertEqual([e['result']['advice']['stop'] for e in results],[300])
+        self.assertTrue(all('HERE' in e['credit'] for e in results))
+        self.assertEqual(self.events[-1]['remaining']['daily'],29)
+        self.assertNotIn('Sampleville',json.dumps(self.events))
+        self.assertNotIn(b'Sampleville',self.path.read_bytes())
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.staged(seed=False)
+        self.assertFalse(self.calls)
+
+    def test_select_second(self):
+        self.assertEqual(self.staged(lambda g:g['routing'].update(attempts={'2':2})),'complete')
+        results=[e for e in self.events if 'result' in e]
+        self.assertEqual(results[0]['profile'],2)
+        self.assertEqual(results[0]['result']['advice']['stop'],0)
+        self.assertIn('typical',results[0]['result']['advice'])
+        self.assertTrue(any(e.get('selection')=='road access' for e in self.events))
+
+    def test_staged_budget(self):
+        runtime.commissioning.reconcile(self.path,self.cfg,int(self.clock))
+        for _ in range(38):
+            runtime.budget.reserve(self.path,self.cfg['budget'],int(self.clock),1)
+        self.assertEqual(self.staged(seed=False),'exhausted')
+        self.assertFalse(self.calls)
+
+    def test_status_filter(self):
+        diag=runtime.commissioning.diagnostic('geocode',200,[('Cache-Control','no-store, private-secret'),
+            ('Date','sensitive'),('Age','15'),('X-Private','sensitive')],1,2)
+        self.assertEqual(diag['reuseSeconds'],0)
+        self.assertEqual(diag['age'],15)
+        self.assertNotIn('sensitive',str(diag))
+        self.assertNotIn('secret',str(diag))
+
+    def test_existing_spend(self):
+        runtime.budget.reserve(self.path,self.cfg['budget'],int(self.clock),1)
+        prior=self.path.read_bytes()
+        with self.assertRaises(ValueError):
+            runtime.commissioning.reconcile(self.path,self.cfg,int(self.clock))
+        self.assertEqual(prior,self.path.read_bytes())
+
+    def test_resolution_only(self):
+        self.assertEqual(self.staged(lambda g:g.update(routing=None)),'resolved')
+        self.assertNotIn('time_aware',self.calls)
+
+    def test_grants(self):
+        runtime.commissioning.reconcile(self.path,self.cfg,int(self.clock))
+        for change in (lambda g:g.update(expires=int(self.clock)),lambda g:g.pop('resolution'),
+                       lambda g:g['routing'].update(attempts={'1':2,'2':2}),lambda g:g.update(searches=0),lambda g:g.update(geocodes=7),
+                       lambda g:g['routing'].update(approval=g['resolution'])):
+            with self.assertRaises(ValueError):
+                self.staged(change,seed=False)
+            self.assertFalse(self.calls)
+
+    def test_abort(self):
+        def abort(prompt):
+            if prompt.startswith('ROUTE'):
+                raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.staged(confirm=abort)
+        self.assertNotIn('time_aware',self.calls)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.staged(seed=False)
+
+    def test_restricted_location(self):
+        def denied(k,p):
+            status,h,b=here_preview.geocode(k,p,self.clock)
+            h[-1]=('Cache-Control','no-store')
+            return status,h,b
+        self.assertEqual(self.staged(transport=denied),'restricted')
+        self.assertEqual(self.calls,['geocode'])
+
+    def test_expired_location(self):
+        def short(k,p):
+            status,h,b=here_preview.geocode(k,p,self.clock)
+            h[-1]=('Cache-Control','max-age=3')
+            return status,h,b
+        def wait(prompt):
+            if prompt.startswith('ROUTE'):
+                self.clock+=5
+        self.assertEqual(self.staged(transport=short,confirm=wait),'review-or-expired')
+        self.assertNotIn('time_aware',self.calls)
+
+    def test_offline(self):
+        def fail(*_):
+            raise TimeoutError('sensitive')
+        self.assertEqual(self.staged(transport=fail),'unavailable')
+        self.assertNotIn('sensitive',str(self.events))
+        self.assertEqual(self.events[-1]['used']['daily_units'],38)
+
+    def test_import(self):
+        stage=runtime.commissioning
+        now=int(self.clock)
+        stage.reconcile(self.path,self.cfg,now)
+        with self.assertRaises(ValueError):
+            stage.reconcile(self.path,self.cfg,now)
+        self.assertEqual(stage.balance(self.path,self.cfg,now)['used']['daily'],37)
+        self.assertEqual(stage.balance(self.path,self.cfg,now+86400)['used']['daily'],0)
+        self.assertEqual(stage.balance(self.path,self.cfg,now+86400)['used']['monthly_units'],37)
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute('SELECT sum(recorded) FROM phase1').fetchone()[0],26)
 
     def test_contract_pin(self):
         self.assertEqual(BODY, fixture())
@@ -163,6 +354,12 @@ class Deployment(unittest.TestCase):
         if wrong:
             grant['purpose']='probe' if routine else 'routine'
         approval = dict(release=SHA,configuration='fixture',purpose=args,units=1,application=grant)
+        if not routine:
+            import time
+            approval.update(token=('c' if wrong else 'b')*32,expires=int(time.time())+25)
+        if not hasattr(self,'seeded'):
+            runtime.commissioning.reconcile(self.path,self.cfg,int(self.clock))
+            self.seeded=True
         files = {'approval':json.dumps(approval)}
         (self.root/"here-api-key").unlink(missing_ok=True)
         if not missing:
@@ -246,9 +443,10 @@ class Deployment(unittest.TestCase):
         for route in self.data["routes"].values():
             for point in route["points"].values():
                 point.update(source='independent',retention='authorized-private')
-        with patch.object(runtime,'configuration',return_value=(self.cfg,self.data,'dummy')), \
+        with patch.object(runtime,'ROOT',self.path), patch.object(runtime,'configuration',return_value=(self.cfg,self.data,'dummy')), \
                 patch.object(runtime,'LEDGER',self.path),patch.dict(os.environ,{},clear=True), \
                 patch.object(runtime.here,'exchange') as send:
+            runtime.commissioning.reconcile(self.path,self.cfg,int(self.clock))
             with self.assertRaises(KeyError):
                 runtime.main('probe','1',self.monday.isoformat())
             with patch.object(runtime,'serve') as serve:
@@ -272,6 +470,7 @@ class Deployment(unittest.TestCase):
                 patch.object(runtime,'LEDGER',self.path), \
                 patch.dict(os.environ,dict(CREDENTIALS_DIRECTORY=str(self.root)),clear=True), \
                 patch.object(runtime.here,'exchange') as send:
+            runtime.commissioning.reconcile(self.path,self.cfg,int(self.clock))
             with self.assertRaises(ValueError):
                 runtime.main('probe','1',self.monday.isoformat())
             send.assert_not_called()
@@ -279,6 +478,8 @@ class Deployment(unittest.TestCase):
     def test_interrupted_one_shot(self):
         (self.root/'.managed').write_text('Abbey commute v1')
         (self.root/'ledger-created').touch()
+        (self.root/'current').mkdir()
+        (self.root/'current/commissioning.py').touch()
         token = self.root/'once.json'
         token.write_text('{}')
         token.chmod(0o600)
@@ -295,6 +496,46 @@ class Deployment(unittest.TestCase):
                 control.command('probe','1',self.monday.isoformat())
             self.assertEqual(set(self.root.iterdir()),before-{token})
             self.assertFalse(any(c.args[0]=='systemd-run' for c in run.call_args_list))
+
+    def test_stage_token_consumed_before_failed_preflight(self):
+        path=self.root/'stage.json'
+        path.write_text('{}')
+        path.chmod(0o600)
+        factory=tempfile.TemporaryDirectory
+        with patch.object(control,'PRIVATE',self.root), patch.object(control,'safe'), patch.object(
+                control.tempfile,'TemporaryDirectory',side_effect=lambda **kw:factory(dir=self.root)), patch.object(
+                control,'dispatch',side_effect=KeyboardInterrupt):
+            prior=set(self.root.iterdir())
+            with self.assertRaises(KeyboardInterrupt):
+                control.command('stage')
+            self.assertEqual(set(self.root.iterdir()),prior-{path})
+
+    def test_6b_recovery_only(self):
+        old={name:subprocess.check_output(['git','-C',APP,'show','b43f300:commute/'+name],text=True)
+             for name in release.NAMES}
+        old['runtime.py']=subprocess.check_output(['git','-C',ROOT,'show',
+            'f117802:ansible/roles/portal_commute/files/runtime.py'],text=True)
+        payload=json.dumps([REV,old]).encode()
+        digest=hashlib.sha256(payload).hexdigest()
+        with self.assertRaises(ValueError):
+            release.verify(payload,REV,digest)
+        self.assertEqual(release.verify(payload,REV,digest,retained=True),old)
+
+    def test_staged_retry_limit(self):
+        def respond(kind,params):
+            if kind=='time_aware':
+                raise TimeoutError()
+            return here_preview.geocode(kind,params,self.clock)
+        self.assertEqual(self.staged(transport=respond),'unavailable')
+        self.assertEqual(self.calls.count('time_aware'),2)
+        self.assertEqual(self.events[-1]['used']['daily'],46)
+
+    def test_mid_session_expiry(self):
+        def late(prompt):
+            self.clock+=151
+        with self.assertRaises(ValueError):
+            self.staged(confirm=late)
+        self.assertEqual(self.calls,[])
 
     def test_bad_ledger(self):
         runtime.audit(self.path,self.cfg)

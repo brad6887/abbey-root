@@ -375,9 +375,8 @@ safety limits, not evidence of an entitlement or zero charges.
 ## Address-first configuration
 
 Phase 6B implements this design offline in the application. The companion
-wrapper uses the six-module contract with product accounting. The current
-appliance probe refuses trips requiring address resolution. Preserve
-the one-shot cap and one ledger. Review [operator boundaries](../runbooks/glass-onion-commute.md#phase-6b-review-hold)
+wrapper uses the six-module contract with product accounting. The legacy probe refuses address work. Use the protected staged commissioner. Preserve
+the one-shot cap and one ledger. Review [operator boundaries](../runbooks/glass-onion-commute.md#commissioning-review-hold)
 before any live grant. The following design records the transition from
 the Phase 6 baseline. Ordinary street addresses
 are the primary private input. No commuter should have to gather GPS points.
@@ -407,3 +406,23 @@ no address resolver and currently requires explicit access pairs.
   coordinates out of public snapshots, browser persistence, logs and Git.
   Abbey should package and validate the reviewed successor contract only
   after fictional tests for edits, expiry, access review and budget exhaustion.
+
+## Appliance-only commissioning
+
+The appliance owns the single accounting history. Rocky coordinates the
+strict playbook and supervised administrative console. Ubuntu Dev uses
+fictional transports and disposable databases. Live HTTP transport requires
+the locked service identity, fixed systemd credential mount and appliance
+ledger. The default API remains inert. No new socket or permanent worker.
+
+A single collected transient unit accepts a bounded private envelope and
+separate purpose-specific consents. A root-only marker guards initialization,
+SQLite records the dated reconciliation and unique session claims, and the
+application reserves each exchange. Reboot or rollback never grants credit.
+An interrupted or replayed grant cannot reconstruct in-memory positions.
+The session claims contain only random identifiers and times. Keep offline
+backups protected and reconcile externally after any recovery.
+
+Use the [private commissioning procedure](../runbooks/glass-onion-commute.md#staged-private-validation).
+A real operator must still verify terms, operator terminal behavior, header
+coverage, supported entrance selection and physical dashboard attribution.

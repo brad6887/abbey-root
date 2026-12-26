@@ -12,7 +12,8 @@ PREVIOUS = ('acquisition.py', 'budget.py', 'here.py', 'policy.py', 'service.py')
 NAMES = PREVIOUS + ('locations.py',)
 PREVIOUS_HASH = '8716c4f8518740a84cdc0f865fedd7fd3c8a1180067afa6c2bf18ab2f495a2a9'
 # Reviewed application modules. Update only after contract and rollback tests.
-MODULES = '2385396c6e07ea159a8a7089298cbf451ccda258341ef24338c993a9118a4272'
+PHASE6B = '2385396c6e07ea159a8a7089298cbf451ccda258341ef24338c993a9118a4272'
+MODULES = '05ebc7ceb5b9a11eabcbb41bd7bef01bcfa850dea2cfbc1bc972f08b408521f6'
 ROOT = Path('/opt/glass-commute')
 
 
@@ -24,16 +25,21 @@ def require(value):
 def compatible(files, retained=False):
     previous = retained and 'locations.py' not in files
     names = PREVIOUS if previous else NAMES
-    require(set(files) == {*names, 'runtime.py'})
+    legacy = retained and 'commissioning.py' not in files
+    expected = {*names,'runtime.py'}
+    if not legacy:
+        expected.add('commissioning.py')
+    require(set(files)==expected)
     modules = {name: files[name] for name in names}
     digest = hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest()
-    require(digest == (PREVIOUS_HASH if previous else MODULES))
-    version = '6' if previous else '6B'
+    require(digest == (PREVIOUS_HASH if previous else PHASE6B if legacy else MODULES))
+    version = '6' if previous else '6B' if legacy else 'appliance'
     require(files['runtime.py'].startswith('# commute-contract: '+version+'\n'))
 
 
 def assemble(revision, files):
     files = dict(files, **{'runtime.py': Path(__file__).with_name('runtime.py').read_text()})
+    files['commissioning.py'] = Path(__file__).with_name('commissioning.py').read_text()
     compatible(files)
     return json.dumps([revision, files], sort_keys=True, separators=(',', ':')).encode()
 

@@ -30,31 +30,15 @@ A compatible dashboard release and its own acceptance are separate requirements.
    whenever code changes. Only then consider private installation, account
    reconciliation and a separately authorized single probe.
 
-## Phase 6B review hold
+## Commissioning review hold
 
-The following pinned build commands describe the last **Phase 6** pair.
-Use that checkout (Abbey 0e49bf5) only for its matching application.
-Do not run them against the draft Phase 6B files. The new verifier pins
-six modules including locations.py and accepts the previous five-module
-contract only for retained rollback. After approval use the new clean
-application revision in both build and retrieval steps and independently
-verify a new digest. Synthetic test revisions are never deployment inputs.
-
-The paired application command address-template creates the shared
-directory schema inside routing.json alongside profiles.json. It accepts
-ordinary addresses or independent points. Validate in private, then use
-the same protected install workflow. Do not translate a provider match
-into independent configuration. Check the new application grant entries
-address-resolution and product-limits before the final purpose token.
-Leave immediate false. No old approval authorizes these additions.
-
-The appliance probe refuses address work with staged-resolution-required
-before reserving. The separate interactive application workflow can hold
-short-lived fixes across independently approved steps in one process.
-Do not run it against a separate ledger beside the appliance. Before
-physical address commissioning approve one accounting owner and a
-protected interactive handoff. A previous standalone lookup does not
-authorize or persist a future lookup. Routine authority remains withheld.
+The Phase 6B pair b43f300 and f117802 predates the protected commissioner.
+Do not deploy the test bundle. After both companion changes pass review and
+are separately committed, substitute the new approved full application
+revision in both build and retrieval steps. Require clean repositories and
+the newly approved SHA-256. The application pin covers six modules, with
+the appliance entry point and commissioner included in the bundle digest.
+Retained older contracts are disarmed recovery options only.
 
 ## Release and provisioning
 
@@ -178,6 +162,8 @@ canonical application fingerprint. Retain the previous cfg generation.
 To revert, reinstall both backed-up inputs together and validate again.
 Never copy accounting state into a release or config directory.
 
+On a first installation with no configuration, leave the private directory and accounting state empty. Start the disarmed API without running control install. Verify HTTP 200 and only `{"status":"unconfigured"}` with no-store. No polling or synthetic profile is created. A dangling configuration link, residual generation or accounting files prevent this fallback.
+
 From Rocky run `commute start --check`, `commute start` and `commute status`.
 This starts only the disarmed API with no acquisition threads. While idle
 the application returns pending or suppressed rows without advice. Provision
@@ -193,45 +179,95 @@ disables the API, withdraws both approval files and removes the routine
 drop-in. The stop action alone preserves authorization. Check for a running
 commission unit separately. Never overlap operator and Ansible operations.
 
-Only at the very first reconciled clean accounting boundary, after verifying
-actual account consumption, use `control initialize` and confirm RECONCILED.
-It records a root marker before exclusive ledger creation. A missing ledger
-afterward, an interrupted initialization or a damaged database requires
-manual reconciliation. Stop, preserve the files and restore only a verified,
-consistent offline SQLite backup after comparing with account usage. Never
-reinitialize to erase spend. Run `control audit` before proceeding.
-The sample Phase 1 totals matched a unit per success. Count every attempt,
-including failures. Maintain separate 75 daily and 1,000 monthly ceilings
-for requests and units, warn at 75%, and confirm conservative units and
-provider timezone. Do not assume retries are free.
+### Appliance accounting
 
-Only after provider clearance and explicit operator approval, install or
-rotate here-api-key locally as a single owner-only regular file using
-atomic replacement while disarmed. Revoke replaced keys at the provider
-under separate authority. Neither a key nor an approval belongs in a bundle.
-Use a private editor to prepare once.json with the following shape,
-substituting the actual digests, matching integer transaction weight, profile
-and eligible future travel date. Use YYYY-MM-DD within seven days.
+All live attempts use /var/lib/glass-commute/account.sqlite on the appliance.
+Never commission from development or create a parallel controller ledger.
+From Rocky verify the target with the strict playbook above. Use a separate
+authenticated interactive SSH console from Rocky with StrictHostKeyChecking=yes,
+UpdateHostKeys=no and the verified inventory destination. Run the installed
+control function there. Never route interactive output through Ansible logs.
 
-```json
-{"configuration":"private digest","release":"bundle digest","units":1,
- "purpose":["probe","1","YYYY-MM-DD"],
- "application":{"provider":"HERE","configuration":"application fingerprint",
- "purpose":"probe","approved":["household","dedicated-app-and-key",
- "entitlement","metering","visible-credit-and-supplier-link","http-expiry","one-shot"]}}
-```
+1. Verify historical usage, provider reset zone and original dates before
+   import. The dated Phase 1 record is 2026-12-26. Confirm the provider
+   accounting day matches. Stop on a date split or additional unreconciled
+   activity. No timestamps of individual calls were established.
+2. With no ledger or root marker, run `control initialize` and confirm
+   RECONCILED once. It creates the exclusive marker first, initializes and
+   imports. On an existing unused, marked ledger run `control reconcile`
+   and confirm IMPORT-PHASE1 instead. The import transaction rejects prior
+   counters, cooldowns, category balances or a previous receipt.
+3. Run `control audit`. Compare historical facts with the private account.
+   Geocode 7 attempts and 7 reported units, search 3 and 3, time-aware 27
+   and 16. Charge all 37 attempts and 37 conservative units locally,
+   retaining the 26 reported units separately. Apply only matching day
+   and month balances, never charge the day of a later import. Older
+   periods retain dated evidence. Verify 38 daily and 963 monthly remaining
+   on the original day at default ceilings with no later calls.
+4. Preserve ledger, root marker and session receipts together. A missing
+   database with a marker, nonempty legacy database or mismatched totals
+   needs manual reconciliation with a verified offline backup. Do not
+   delete markers, zero counters, restore stale balances or manually edit
+   SQLite. An interrupted empty initialization can use the marked-empty
+   path only after verifying integrity. Reserve every attempt even on failure.
 
-Run `control probe 1 YYYY-MM-DD` on the target with the selected date
-and confirm PROBE interactively. The operator consumes the approval before
-preflight, including failed attempts, and uses a collected transient service with a 30-second lifetime.
-It never starts the API. A weekend can request the upcoming Monday's normal
-departure. The travel date must be eligible. Real wall time governs the
-ledger and Retry-After. Allow up to three reservations including one shared
-timeout retry, at least 15 minutes of profile cooldown, and account-wide
-throttling. No automatic rerun. Compare sanitized results and account deltas
-before proceeding. Check that once.json and the transient unit are gone.
-On interruption stop glass-commute-commission.service if present, remove
-unused approval through disable, review reservations and respect cooldowns.
+### Staged private validation
+
+Use a dedicated authorized application key only after independent clearance.
+Transfer locally through the approved private channel into the root-only
+private directory under the name here-api-key, mode 0600. Rotate atomically
+while disarmed, revoke the old key and withdraw obsolete grants. Verify
+private input validation and matching digests before the following steps.
+
+Prepare stage.json (root 0600) privately. The schema below is descriptive,
+not a grant generator. No approval is inferred from the provider response.
+
+| Field | Required value |
+| --- | --- |
+| configuration, release | Exact private file digest and independently approved bundle digest |
+| issued, expires | Integer UTC epoch seconds covering now, no more than 180 seconds apart |
+| token | Fresh operator-generated 32 lowercase hex digits, never reused |
+| profiles | Unique selected numeric IDs from 1 and 2 |
+| geocodes, searches | Exact distinct addressed points and business checks needed, maximum six and two respectively |
+| resolution | Separately approved application consent with purpose resolve |
+| routing | null for resolution only, otherwise date, attempts and approval fields |
+
+Each application consent has provider HERE, configuration equal to the
+canonical application fingerprint and purpose resolve or probe. The
+ordered approved list is household, dedicated-app-and-key, entitlement,
+metering, visible-credit-and-supplier-link, http-expiry, address-resolution,
+product-limits, one-shot. Check every attestation independently. Keep
+immediate false. Routing approval uses probe. Date is an eligible future
+YYYY-MM-DD within seven days. Attempts maps selected string profile IDs
+to explicit integer maxima, at least one plus any comparison. The sum
+cannot exceed three including retries. Two complete comparisons require
+separate sessions. Do not grant both when only one is needed.
+
+- Run `control stage`, confirm STAGE then RESOLVE. The root entry consumes
+  the file before preflight. A unique claim is recorded before dispatch.
+  Verify every reported index, confidence, entrance choice and applicable
+  credit. Stop on discrepancies. No coordinate, response body, address or
+  credential belongs in a report. A shared point is looked up once.
+- Only if approved, confirm ROUTE-1 or ROUTE-2 when prompted. The same
+  transient process uses cached-only locations. It cannot silently refresh
+  an expired match. Verify drive, typical total, dwell, alternative savings,
+  toll and managed-lane screens. Those screens reflect returned evidence,
+  not an independent physical lane guarantee. Inspect original HTTP status,
+  Date, Age, Cache-Control, Expires and reuse seconds when supplied. Compare
+  actual account deltas, category totals and remaining request and unit
+  headroom. No raw tracing. Clear the private console before leaving.
+- A null routing grant ends after resolution. No fixes survive for a later
+  session. A combined session must have both grants before it starts.
+  Stop on restricted cache permission or inadequate remaining lifetime.
+  Never interpret a failure as a successful match.
+- On interruption or uncertainty stop the transient unit using
+  `sudo systemctl stop glass-commute-commission.service` if still present.
+  The hard service bound is 180 seconds. Check the unit has disappeared,
+  verify the approval is absent, run disable from Rocky and audit remaining
+  usage. An already dispatched call can complete. Never replay an old token.
+  Review Retry-After and cooldowns before requesting a fresh grant.
+  The legacy coordinate-only probe also requires a fresh token and expiry
+  within 30 seconds. Prefer the staged workflow for all address work.
 
 ## Routine authority and recovery
 
@@ -241,8 +277,9 @@ verified private inputs, retention tests across expiry, restart and failure,
 and explicit permission for the acquisition pattern. If advance fetching
 is not permitted, leave the poller off and redesign around permitted demand
 without letting browser reads spend transactions. Only after
-commissioning and acceptance prepare routine.json with the same attestations
-and digests but outer purpose ["serve"], inner purpose "routine" and
+commissioning and acceptance prepare routine.json with the exact private
+configuration digest, release digest, units, outer purpose ["serve"] and
+application consent under application with inner purpose "routine" and
 final attestation "scheduled-use" in place of "one-shot". Verify each
 decision independently. Never transform an existing probe grant into a
 routine grant. The wrapper checks both layers at startup before polling. With the API disabled, use `control arm`
@@ -259,8 +296,9 @@ configuration as needed, audit and restart only the disarmed API. A failed
 first deployment stays stopped. Missing or damaged code requires a verified
 replacement. Never overwrite an existing release or roll back accounting.
 
-Only rollback within the verified module contract. The previous Phase 5
-bundle cannot be selected with this verifier. If no compatible pair exists
+Only roll back to an independently approved retained digest. Legacy
+contracts may recover inert reads only. Use a current compatible bundle
+for audit, reconciliation and any authorized operation. If no compatible pair exists
 leave the API disabled, retain the ledger and recover the reviewed release.
 Keep private generations only while authorized. Revoke old approvals on
 every configuration, release or credential change.
@@ -271,20 +309,19 @@ every configuration, release or credential change.
    credentials or gate, then check zero-change repeat and reboot persistence.
 2. Verify the paired frontend and service releases independently. Deploy
    the dashboard with Traffic idle and confirm weather and kiosk continuity.
-3. Complete address support and private review. Install validated profiles,
+3. Review independent address provenance and entrance guidance. Install validated profiles,
    test aliases, suppressed states and replacement rollback with no key.
 4. Reconcile actual provider usage, unit weights and reset period. Audit
    the existing ledger or exclusively initialize once at a clean boundary.
 5. Verify rights, notices and dedicated identity before private key delivery.
    Stop and disarm before staging one profile/date grant.
-6. Separately authorize one bounded probe. Inspect the credited result only
+6. Separately authorize resolution and a bounded routing stage. Inspect the credited result only
    until expiresAt. Use an unrecorded console and clear its scrollback.
    Restricted or expired comparisons supply a status without route advice.
    Verify grant withdrawal, usage and cooldown even after failure.
-7. Confirm actual Date, Age, Cache-Control, Expires and any restrictions
-   for each exchange. The current wrapper exposes only effective expiry
-   or a refusal. Prepare a separately reviewed, redacted header diagnostic
-   before this trial. Never enable raw HTTP tracing or capture requests.
+7. Inspect the filtered HTTP metadata for each successful exchange and
+   record only approved aggregate findings. Confirm terms, supplier notices
+   and exact visible credit. Stop if headers or classification are unclear.
 8. Only after provider clarification and fresh explicit approval arm routine
    acquisition. Verify actual expiry, throttling and accounting. Disable on
    discrepancy. Check credits and legibility across rotation and focus on

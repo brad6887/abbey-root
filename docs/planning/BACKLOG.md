@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 202 complete · 261 pending · 463 total
+> **Backlog Status:** 203 complete · 261 pending · 464 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -147,6 +147,7 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [ ] Verify dedicated application identity, plan scope, supplier notices, text-only attribution and scheduled acquisition permissions.
 - [ ] Prioritize protected address entry and budgeted geocoding in Glass Onion, then migrate the deployment contract before household setup.
 - [x] Review application changes for private aliases, location provenance, visible HERE credits and header-aware result expiry before live use.
+- [x] Exercise single-ledger staged commissioning in isolation with expiring consent and dated reconciliation.
 - [ ] Separately authorize commute deployment, bounded commissioning, recovery acceptance and routine acquisition.
 - [x] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
 - [x] Confirm automatic overnight shutdown and morning wake physically, including supervised HDMI and DDC recovery.
