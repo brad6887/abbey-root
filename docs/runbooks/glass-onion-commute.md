@@ -129,9 +129,8 @@ originals, any backups and old generations protected. No key for idle use.
   confirmed familiar approach and no stop. Keep the five-minute savings
   minimum, toll and TEXpress exclusion for both. Use the existing adaptive
   schedule and vacation, holiday and remote-day suppressions.
-- Use the paired application templates in commute/profiles.example.json
-  and commute/routing.example.json. Generate a fresh fictional pair with
-  `python3 -B commute/operator_here.py template "$new_absolute_directory"`
+- Use commute/profiles.example.json and commute/addresses.example.json for shared address input. Generate a fresh fictional pair with
+  `python3 -B commute/operator_here.py address-template "$new_absolute_directory"`
   from that repository outside the release build. Use check in place of
   template to validate the pair offline. Keep the parent private and the
   new directory outside Git. Do not initialize accounting there.
@@ -143,12 +142,12 @@ originals, any backups and old generations protected. No key for idle use.
   isolated review. A real grant requires independent/authorized-private
   for every point. Shaping in via is optional unless comparing alternatives.
   Preserve ordered stops. Do not infer access from a building centroid.
-- Household installation waits for acceptance of the [address workflow](../architecture/GLASS_ONION_HOSTING.md#address-first-configuration).
+- Review the [address workflow](../architecture/GLASS_ONION_HOSTING.md#address-first-configuration).
   No manual GPS collection is required. Reject legacy pairs, unverified
   provenance and provider-derived points. Preserve old private files
   separately and never translate them into declarations of independent origin.
 
-Run the following administrative commands only while stopped and disarmed.
+Stop and disarm for initial installation and all material replacements. For an already selected configuration, an equivalent install can run without stopping. A difference while active is refused.
 
 ```sh
 control() { sudo /usr/bin/python3 -IB /opt/glass-commute/operator.py "$@"; }
@@ -156,9 +155,10 @@ control install
 ```
 
 The operator verifies the selected bundle and validates staged files as
-the service identity before switching the private current symlink. Record
-both printed digests privately, first the exact file digest and then the
-canonical application fingerprint. Retain the previous cfg generation.
+the service identity before switching the private current symlink. Install prints installed or unchanged. For a separately authorized grant,
+use control digests while stopped and disarmed on a private unrecorded TTY.
+Keep the exact installed file digest and canonical application fingerprint
+private. Equivalent staging leaves the original installed bytes in place. Retain the previous cfg generation.
 To revert, reinstall both backed-up inputs together and validate again.
 Never copy accounting state into a release or config directory.
 
@@ -174,7 +174,7 @@ restart for this proxy change. Stop if NWS or unrelated inputs drift.
 
 ## Accounting and commissioning
 
-Use `commute disable` on Rocky before any private changes. It stops and
+Use `commute disable` on Rocky before initial installation or material private changes. It stops and
 disables the API, withdraws both approval files and removes the routine
 drop-in. The stop action alone preserves authorization. Check for a running
 commission unit separately. Never overlap operator and Ansible operations.
@@ -346,3 +346,37 @@ Use tests/commute-http.py with temporary nginx and mime.types paths. In a
 disposable Rocky checkout place the fictional-data-free code bundle at
 sample.commute and run python3 -B tests/commute-controller.py. Never use
 production inventory for fixture execution.
+
+## Disarmed deployment acceptance
+
+Repeat runtime deployment before starting the snapshot service because selection requires an inactive unit. Repeat provisioning and start with the service running and compare PIDs. Verify the exact same-origin GET returns only the unconfigured status with no-store. Reject parameters and other methods. Confirm the state and private directories are empty on first installation and there is no authorization drop-in.
+
+After a release switch, refresh the existing kiosk tab once with Ctrl+R. Verify saved preferences and weather before checking Traffic. The presentation toggle reads snapshots only. With it enabled, expect “Traffic is not configured” until private installation. Restore the original presentation preference. See the [Phase 7 evidence](../session-updates/2026-12-26-glass-onion-phase-7.md).
+
+Before stopping the API for private installation, verify that each alternative-enabled profile has at least one meaningful non-stop shaping location beyond its required stops. A corridor label alone does not constrain the route. Use a reviewed surface intersection or independently supplied address. Do not duplicate endpoints or stops to satisfy the count. Repeat install must report unchanged and preserve the generation, accounting and gates.
+
+
+## Intersection upgrade and accounting dates
+
+Upgrade the operator and disarmed runtime together before household setup.
+Build from the reviewed application commit using its full SHA in place of
+historical examples. Verify the controller bundle and retain the Phase 7
+bundle for recovery. A prior runtime cannot parse junctions. Restore its
+compatible configuration or original unconfigured state before startup.
+Never delete a ledger to recreate first boot.
+
+Use shared address IDs for independently confirmed at-grade intersections.
+Check both names, directional prefixes, city, state and optional ZIP. No
+coordinates are needed. The operator must verify the entrances and routes
+later. Reject ramps, grade-separated crossings and uncertain turn access.
+Each distinct addressed ID costs one geocode per cold session. Each optional
+business identity adds one search. Count exact grants separately. At most
+six geocodes, two searches and three routing attempts fit one 180-second
+session. Two full comparisons need two sessions. Start each with fresh
+authority and count shared points again. Preserve cooldowns. Never split
+a grant to bypass an exhausted allowance.
+
+[HERE cost management](https://docs.here.com/usage/docs/cost-management-usage-service)
+uses UTC. The supplied usage dates support UTC for local accounting.
+Check statements for contractual differences and any delayed usage before
+import. Do not translate household schedules or assign guessed request times.

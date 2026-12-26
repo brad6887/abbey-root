@@ -13,7 +13,8 @@ NAMES = PREVIOUS + ('locations.py',)
 PREVIOUS_HASH = '8716c4f8518740a84cdc0f865fedd7fd3c8a1180067afa6c2bf18ab2f495a2a9'
 # Reviewed application modules. Update only after contract and rollback tests.
 PHASE6B = '2385396c6e07ea159a8a7089298cbf451ccda258341ef24338c993a9118a4272'
-MODULES = '05ebc7ceb5b9a11eabcbb41bd7bef01bcfa850dea2cfbc1bc972f08b408521f6'
+PHASE7 = '05ebc7ceb5b9a11eabcbb41bd7bef01bcfa850dea2cfbc1bc972f08b408521f6'
+MODULES = 'b590b588e08738c90a8fdc704c016c23616fd0af521a84a7cd1e454750d40d10'
 ROOT = Path('/opt/glass-commute')
 
 
@@ -32,7 +33,10 @@ def compatible(files, retained=False):
     require(set(files)==expected)
     modules = {name: files[name] for name in names}
     digest = hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest()
-    require(digest == (PREVIOUS_HASH if previous else PHASE6B if legacy else MODULES))
+    allowed = {PREVIOUS_HASH} if previous else {PHASE6B} if legacy else {MODULES}
+    if retained and not legacy:
+        allowed.add(PHASE7)
+    require(digest in allowed)
     version = '6' if previous else '6B' if legacy else 'appliance'
     require(files['runtime.py'].startswith('# commute-contract: '+version+'\n'))
 

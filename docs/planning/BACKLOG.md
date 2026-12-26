@@ -145,10 +145,10 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Isolate commute provisioning, release verification and bounded commissioning from portal hosting.
 - [x] Reconcile HERE household guidance with published restrictions and document commissioning blockers.
 - [ ] Verify dedicated application identity, plan scope, supplier notices, text-only attribution and scheduled acquisition permissions.
-- [ ] Prioritize protected address entry and budgeted geocoding in Glass Onion, then migrate the deployment contract before household setup.
+- [ ] Upgrade the disarmed commute runtime for shared intersection shaping and verify protected private setup before commissioning.
 - [x] Review application changes for private aliases, location provenance, visible HERE credits and header-aware result expiry before live use.
 - [x] Exercise single-ledger staged commissioning in isolation with expiring consent and dated reconciliation.
-- [ ] Separately authorize commute deployment, bounded commissioning, recovery acceptance and routine acquisition.
+- [ ] Separately authorize bounded commissioning, recovery acceptance and routine acquisition after private setup.
 - [x] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
 - [x] Confirm automatic overnight shutdown and morning wake physically, including supervised HDMI and DDC recovery.
 - [ ] Prove critical weather wake through a separately approved controlled simulation.

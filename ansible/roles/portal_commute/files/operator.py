@@ -62,10 +62,19 @@ def command(action, *args):
         return dispatch(action, *args, once=once)
 
 
+def fingerprint(local, action):
+    # Only the unprivileged runtime parses private JSON. Never echo its output.
+    result = subprocess.run([*local, action], check=True, capture_output=True)
+    fields = result.stdout.split()
+    require(len(fields) == 2 and all(re.fullmatch(rb'[a-f0-9]{64}', v) for v in fields))
+    return fields[1]
+
+
 def dispatch(action, *args, once=None):
     require(os.getuid() == 0 and (BASE/'.managed').read_text().strip() == 'Abbey commute v1')
     inactive = subprocess.run(['systemctl', 'is-active', UNIT], capture_output=True)
-    require(inactive.stdout.strip() == b'inactive' and not GATE.exists())
+    disarmed = inactive.stdout.strip() == b'inactive' and not GATE.exists() and not GATE.is_symlink()
+    require(disarmed or action == 'install')
     run('/usr/bin/python3', '-IB', str(BASE/'release.py'), 'inspect')
     local = ['/usr/sbin/runuser', '-u', USER, '--', *RUNTIME]
     if action == 'install':
@@ -76,18 +85,29 @@ def dispatch(action, *args, once=None):
             incoming.chmod(0o750)
             for name in ('profiles.json', 'routing.json'):
                 write(incoming/name, PRIVATE/name, True)
-            run(*local, 'validate')
+            desired = fingerprint(local, 'validate')
+            current = ROOT/'current'
+            if current.exists() or current.is_symlink():
+                require(current.is_symlink() and current.resolve(strict=True).parent == ROOT)
+                if fingerprint(local, 'check') == desired:
+                    print('unchanged')
+                    return
+            require(disarmed)
             version = ROOT/datetime.datetime.now(datetime.timezone.utc).strftime('cfg-%Y%m%d%H%M%S%f')
             incoming.rename(version)
             with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
                 pointer = Path(tmp)/'config'
                 pointer.symlink_to(version)
                 pointer.replace(ROOT/'current')
+            print('installed')
         finally:
             if incoming.exists():
                 shutil.rmtree(incoming)
         return
-    run(*local, 'check')
+    if action == 'digests':
+        require(sys.stdout.isatty())
+        return run(*local, 'check')
+    fingerprint(local, 'check')
     marker = PRIVATE/'ledger-created'
     require((BASE/'current/commissioning.py').is_file())
     if action == 'initialize':

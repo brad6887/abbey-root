@@ -426,3 +426,14 @@ backups protected and reconcile externally after any recovery.
 Use the [private commissioning procedure](../runbooks/glass-onion-commute.md#staged-private-validation).
 A real operator must still verify terms, operator terminal behavior, header
 coverage, supported entrance selection and physical dashboard attribution.
+
+### Validated private replacement
+
+The operator serializes installs and captures both runtime validations as
+the service identity. Canonical fingerprints ignore JSON layout and object
+key ordering but preserve array order. An equal candidate is discarded
+without changing current, grants, ledger or service. A different candidate
+requires inactive service and no gate before atomic promotion. Invalid
+current data fails closed. Keep both generations for protected recovery.
+The pinned application accepts surface junctions as address variants.
+Only retained rollback may select the old Phase 7 module set.

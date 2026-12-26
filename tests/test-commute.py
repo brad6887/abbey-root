@@ -76,9 +76,14 @@ class Deployment(unittest.TestCase):
     def probe(self, day=None):
         return runtime.commission(self.cfg,self.adapter,self.path,1,day or self.monday,lambda:self.clock)
 
-    def staged(self, change=None, *, ids=None, transport=None, confirm=None, seed=True):
+    def staged(self, change=None, *, ids=None, transport=None, confirm=None, seed=True, junction=False):
         stage=runtime.commissioning
         data=here_preview.addresses()
+        if junction:
+            data['locations']['Shared']=dict(atGradeConfirmed=True,address=dict(
+                firstStreet='Oak Road',secondStreet='Elm Lane',city='Sampleville',state='ZZ'))
+            data['routes']['1']['via'].insert(0,'Shared')
+            data['routes']['2']['via']=['Shared']
         for loc in data['locations'].values():
             loc.update(source='independent',retention='authorized-private')
         if seed:
@@ -142,6 +147,35 @@ class Deployment(unittest.TestCase):
             self.assertIn('resolved',output.getvalue())
             self.assertNotIn('placeholder',output.getvalue())
             self.assertNotIn('Sampleville',output.getvalue())
+
+    def test_shared_junction(self):
+        def respond(kind,params):
+            if kind=='time_aware':
+                return here_preview.simulate(params)
+            if '&' in dict(params).get('q',''):
+                from email.utils import formatdate
+                item=dict(address=dict(countryCode='USA',stateCode='ZZ',city='Sampleville',
+                                       streets=['Elm Ln','Oak Rd']),resultType='intersection',
+                          position=dict(lat=0,lng=21),scoring=dict(queryScore=1))
+                return 200,[('Date',formatdate(self.clock,usegmt=True)),here_preview.headers()[1]],json.dumps(dict(items=[item])).encode()
+            return here_preview.geocode(kind,params,self.clock)
+        self.assertEqual(self.staged(junction=True,transport=respond),'complete')
+        self.assertEqual(self.calls.count('geocode'),6)
+        self.assertEqual(self.calls.count('time_aware'),2)
+        self.assertEqual(sum(e.get('match')=='exact intersection' for e in self.events),1)
+        self.assertNotIn('Sampleville',json.dumps(self.events))
+
+    def test_phase7_recovery(self):
+        old={name:subprocess.check_output(['git','-C',APP,'show','db3ef87:commute/'+name],text=True)
+             for name in release.NAMES}
+        for name in ('runtime.py','commissioning.py'):
+            old[name]=subprocess.check_output(['git','-C',ROOT,'show',
+                '8a7c0b1:ansible/roles/portal_commute/files/'+name],text=True)
+        payload=json.dumps([REV,old]).encode()
+        digest=hashlib.sha256(payload).hexdigest()
+        with self.assertRaises(ValueError):
+            release.verify(payload,REV,digest)
+        self.assertEqual(release.verify(payload,REV,digest,retained=True),old)
 
     def test_stage_both(self):
         self.assertEqual(self.staged(),'complete')
@@ -487,7 +521,7 @@ class Deployment(unittest.TestCase):
         inactive = subprocess.CompletedProcess([],3,stdout=b'inactive')
         with patch.multiple(control,BASE=self.root,PRIVATE=self.root,GATE=self.root/'gate'), \
                 patch.object(control.os,'getuid',return_value=0), \
-                patch.object(control,'safe'), patch.object(control,'run') as run, \
+                patch.object(control,'safe'), patch.object(control,'run') as run, patch.object(control,'fingerprint'), \
                 patch.object(control.subprocess,'run',return_value=inactive), \
                 patch.object(control.tempfile,'TemporaryDirectory',side_effect=lambda **kw:factory(dir=self.root)), \
                 patch.object(control,'confirm',side_effect=KeyboardInterrupt):
@@ -558,15 +592,17 @@ class Deployment(unittest.TestCase):
         routing.write_text(json.dumps(self.data))
         profiles.chmod(0o600)
         routing.chmod(0o600)
-        def validate(*args):
-            if args[-1]=='validate':
-                runtime.configuration(self.root/'incoming',os.getuid())
+        def validate(local, action):
+            root=self.root/('incoming' if action=='validate' else 'current')
+            cfg,data,_=runtime.configuration(root,os.getuid())
+            return runtime.here.fingerprint(cfg,data)
         from contextlib import ExitStack
         with ExitStack() as ctx:
             ctx.enter_context(patch.multiple(control,BASE=self.root,ROOT=self.root,
                 PRIVATE=self.root,GATE=self.root/'gate'))
             ctx.enter_context(patch.object(control,'safe'))
-            ctx.enter_context(patch.object(control,'run',side_effect=validate))
+            ctx.enter_context(patch.object(control,'run'))
+            ctx.enter_context(patch.object(control,'fingerprint',side_effect=validate))
             ctx.enter_context(patch.object(control.shutil,'chown'))
             ctx.enter_context(patch.object(control.subprocess,'run',return_value=inactive))
             # Model only the operator identity check. All files belong to this fixture user.
@@ -578,6 +614,21 @@ class Deployment(unittest.TestCase):
             install()
             current=self.root/'current'
             first=current.resolve()
+            initial=routing.read_bytes()
+            routing.write_text(json.dumps(self.data,sort_keys=True,indent=2))
+            gate=self.root/'gate'
+            gate.write_text('preserved')
+            inactive.stdout=b'active'
+            install()
+            self.assertEqual(current.resolve(),first)
+            self.assertEqual(len(list(self.root.glob('cfg-*'))),1)
+            self.assertEqual(gate.read_text(),'preserved')
+            routing.write_text(json.dumps(here_preview.addresses()))
+            with self.assertRaises(ValueError):
+                install()
+            self.assertEqual(current.resolve(),first)
+            inactive.stdout=b'inactive'
+            gate.unlink()
             routing.write_text('{}')
             with self.assertRaises(ValueError):
                 install()
@@ -589,7 +640,20 @@ class Deployment(unittest.TestCase):
             self.assertNotEqual(current.resolve(),first)
             self.assertTrue(first.exists())
             self.assertEqual(runtime.configuration(current,uid)[1]['routes']['1']['commuter'],'Pat')
+            routing.write_bytes(initial)
+            install()
+            self.assertEqual((current/'routing.json').read_bytes(),initial)
+            self.assertTrue(first.exists())
         self.assertEqual(before,self.path.read_bytes())
+
+    def test_canonical_output(self):
+        for output in (b'',b'a'*64+b' invalid',b'a'*64+b' '+b'b'*64):
+            with patch.object(control.subprocess,'run',return_value=Mock(stdout=output)):
+                if output.endswith(b'b'):
+                    self.assertEqual(control.fingerprint([], 'check'),b'b'*64)
+                else:
+                    with self.assertRaises(ValueError):
+                        control.fingerprint([], 'check')
 
     def test_configuration(self):
         for name,obj in [('profiles',self.cfg),('routing',self.data)]:

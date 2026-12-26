@@ -108,7 +108,7 @@ Completed
   [Overnight evidence](../session-updates/2026-12-25-glass-onion-display-deployment.md)
   records recovered relay failures and host warnings. Critical wake, evening
   tuning, freeze analysis, recovery assessment, reload review and audio remain open.
-- [Commute deployment](../runbooks/glass-onion-commute.md) includes isolated [appliance commissioning](../architecture/GLASS_ONION_HOSTING.md#appliance-only-commissioning) and protected address resolution. No production installation or provider activation. HERE replied to the household inquiry. [Application and terms review](../architecture/GLASS_ONION_HOSTING.md#here-use-and-retention-review) identifies remaining live-use gates.
+- [Commute deployment](../runbooks/glass-onion-commute.md) includes isolated [appliance commissioning](../architecture/GLASS_ONION_HOSTING.md#appliance-only-commissioning) and protected address resolution. Phase 7 is deployed and visually accepted with acquisition disabled. Private configuration awaits the Phase 8 junction runtime upgrade. HERE replied to the household inquiry. [Application and terms review](../architecture/GLASS_ONION_HOSTING.md#here-use-and-retention-review) identifies remaining live-use gates.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.
