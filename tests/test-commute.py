@@ -22,7 +22,13 @@ spec = importlib.util.spec_from_file_location('commute_operator', FILES/'operato
 control = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(control)
 
-BODY = release.build(APP)
+def fixture():
+    # Only for offline tests of uncommitted sources. Never a production build.
+    files = {name:(APP/'commute'/name).read_text() for name in release.NAMES}
+    return release.assemble('0'*40,files)
+
+
+BODY = fixture()
 REV = json.loads(BODY)[0]
 SHA = hashlib.sha256(BODY).hexdigest()
 CODE = tempfile.TemporaryDirectory()
@@ -53,13 +59,43 @@ class Deployment(unittest.TestCase):
         return runtime.commission(self.cfg,self.adapter,self.path,1,day or self.monday,lambda:self.clock)
 
     def test_contract_pin(self):
-        self.assertEqual(BODY, release.build(APP))
+        self.assertEqual(BODY, fixture())
+        if subprocess.check_output(['git','-C',APP,'status','--porcelain']):
+            with self.assertRaises(ValueError):
+                release.build(APP)
+        else:
+            self.assertEqual(json.loads(release.build(APP))[1],json.loads(BODY)[1])
         for file in ('runtime.py','service.py'):
             rev,files=json.loads(BODY)
             files[file]='# legacy version'
             altered=json.dumps([rev,files]).encode()
             with self.assertRaises(ValueError):
                 release.verify(altered,rev,hashlib.sha256(altered).hexdigest())
+
+    def test_address_package(self):
+        data = here_preview.addresses()
+        api = runtime.service.Service(self.cfg,self.path,runtime.Paused(data))
+        self.assertEqual(api.read(1)['alias'],'Alex')
+        geo = Mock(side_effect=lambda k,p:here_preview.geocode(k,p,1798462800))
+        self.adapter = runtime.here.Here(self.cfg,data,self.exchange,geocoder=geo)
+        self.assertEqual(self.probe(),dict(status='staged-resolution-required'))
+        geo.assert_not_called()
+        self.exchange.assert_not_called()
+        api = runtime.service.Service(self.cfg,self.path,self.adapter,lambda:1798462800)
+        api.refresh(1)
+        self.assertEqual(api.read(1)['advice']['stop'],300)
+        self.assertEqual(geo.call_count,5)
+
+    def test_previous_contract_rollback(self):
+        old = {name:subprocess.check_output(['git','-C',APP,'show',
+            '25b6dd0:commute/'+name],text=True) for name in release.PREVIOUS}
+        old['runtime.py']=subprocess.check_output(['git','-C',ROOT,'show',
+            '0e49bf5:ansible/roles/portal_commute/files/runtime.py'],text=True)
+        payload=json.dumps([REV,old]).encode()
+        digest=hashlib.sha256(payload).hexdigest()
+        with self.assertRaises(ValueError):
+            release.verify(payload,REV,digest)
+        self.assertEqual(release.verify(payload,REV,digest,retained=True),old)
 
     def test_weekend(self):
         saved = json.dumps(self.cfg)
@@ -305,6 +341,7 @@ class Deployment(unittest.TestCase):
             with self.assertRaises(ValueError):
                 install()
             self.assertEqual(current.resolve(),first)
+            self.data=here_preview.addresses()
             self.data['routes']['1']['commuter']='Pat'
             routing.write_text(json.dumps(self.data))
             install()

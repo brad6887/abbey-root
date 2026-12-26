@@ -8,9 +8,11 @@ import subprocess
 import sys
 import tempfile
 
-NAMES = ('acquisition.py', 'budget.py', 'here.py', 'policy.py', 'service.py')
+PREVIOUS = ('acquisition.py', 'budget.py', 'here.py', 'policy.py', 'service.py')
+NAMES = PREVIOUS + ('locations.py',)
+PREVIOUS_HASH = '8716c4f8518740a84cdc0f865fedd7fd3c8a1180067afa6c2bf18ab2f495a2a9'
 # Reviewed application modules. Update only after contract and rollback tests.
-MODULES = '8716c4f8518740a84cdc0f865fedd7fd3c8a1180067afa6c2bf18ab2f495a2a9'
+MODULES = '2385396c6e07ea159a8a7089298cbf451ccda258341ef24338c993a9118a4272'
 ROOT = Path('/opt/glass-commute')
 
 
@@ -19,10 +21,21 @@ def require(value):
         raise ValueError('Invalid commute release')
 
 
-def compatible(files):
-    modules = {name: files[name] for name in NAMES}
-    require(hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest() == MODULES)
-    require(files['runtime.py'].startswith('# commute-contract: 6\n'))
+def compatible(files, retained=False):
+    previous = retained and 'locations.py' not in files
+    names = PREVIOUS if previous else NAMES
+    require(set(files) == {*names, 'runtime.py'})
+    modules = {name: files[name] for name in names}
+    digest = hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest()
+    require(digest == (PREVIOUS_HASH if previous else MODULES))
+    version = '6' if previous else '6B'
+    require(files['runtime.py'].startswith('# commute-contract: '+version+'\n'))
+
+
+def assemble(revision, files):
+    files = dict(files, **{'runtime.py': Path(__file__).with_name('runtime.py').read_text()})
+    compatible(files)
+    return json.dumps([revision, files], sort_keys=True, separators=(',', ':')).encode()
 
 
 def build(app):
@@ -31,16 +44,14 @@ def build(app):
     require(not git('status', '--porcelain'))
     revision = git('rev-parse', 'HEAD').decode().strip()
     files = {n: git('show', revision+':commute/'+n).decode() for n in NAMES}
-    files['runtime.py'] = Path(__file__).with_name('runtime.py').read_text()
-    compatible(files)
-    return json.dumps([revision, files], sort_keys=True, separators=(',', ':')).encode()
+    return assemble(revision, files)
 
 
-def verify(body, revision, digest):
+def verify(body, revision, digest, retained=False):
     require(re.fullmatch('[a-f0-9]{40}', revision) and hashlib.sha256(body).hexdigest() == digest)
     rev, files = json.loads(body)
-    require(rev == revision and set(files) == {*NAMES, 'runtime.py'})
-    compatible(files)
+    require(rev == revision)
+    compatible(files, retained)
     for name, source in files.items():
         compile(source, name, 'exec')
     return files
@@ -53,7 +64,7 @@ def switch(root, action, revision, digest, check=False):
     require(not release.is_symlink() and (exists or action == 'deploy'))
     artifact = release/'bundle' if exists else root/'candidate'
     body = artifact.read_bytes()
-    files = verify(body, revision, digest)
+    files = verify(body, revision, digest, retained=exists and action == "rollback")
     if exists:
         require(set(p.name for p in release.iterdir()) == {*files, 'bundle'})
         for name, source in files.items():

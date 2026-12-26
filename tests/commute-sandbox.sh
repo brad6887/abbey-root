@@ -17,7 +17,7 @@ files=ansible/roles/portal_commute/files
 unit=$files/glass-commute.service
 systemd-analyze verify "$unit"
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
-cp "$files/runtime.py" ../glass-onion/commute/{acquisition,budget,here,service,policy}.py "$tmp/"
+cp "$files/runtime.py" ../glass-onion/commute/{acquisition,budget,here,service,policy,locations}.py "$tmp/"
 for config in routing profiles; do
     sudo -n install -o root -g "$(id -gn)" -m 0640 "../glass-onion/commute/$config.example.json" "$tmp/$config.json"
 done

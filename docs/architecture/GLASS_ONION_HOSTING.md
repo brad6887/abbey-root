@@ -374,7 +374,12 @@ safety limits, not evidence of an entitlement or zero charges.
 
 ## Address-first configuration
 
-Next application refinement before household setup. Ordinary street addresses
+Phase 6B implements this design offline in the application. The companion
+wrapper uses the six-module contract with product accounting. The current
+appliance probe refuses trips requiring address resolution. Preserve
+the one-shot cap and one ledger. Review [operator boundaries](../runbooks/glass-onion-commute.md#phase-6b-review-hold)
+before any live grant. The following design records the transition from
+the Phase 6 baseline. Ordinary street addresses
 are the primary private input. No commuter should have to gather GPS points.
 Phase 1 reported exact matches at all four locations. That evidence establishes
 feasibility only. Do not import the old coordinates. The Phase 6 service has

@@ -30,6 +30,32 @@ A compatible dashboard release and its own acceptance are separate requirements.
    whenever code changes. Only then consider private installation, account
    reconciliation and a separately authorized single probe.
 
+## Phase 6B review hold
+
+The following pinned build commands describe the last **Phase 6** pair.
+Use that checkout (Abbey 0e49bf5) only for its matching application.
+Do not run them against the draft Phase 6B files. The new verifier pins
+six modules including locations.py and accepts the previous five-module
+contract only for retained rollback. After approval use the new clean
+application revision in both build and retrieval steps and independently
+verify a new digest. Synthetic test revisions are never deployment inputs.
+
+The paired application command address-template creates the shared
+directory schema inside routing.json alongside profiles.json. It accepts
+ordinary addresses or independent points. Validate in private, then use
+the same protected install workflow. Do not translate a provider match
+into independent configuration. Check the new application grant entries
+address-resolution and product-limits before the final purpose token.
+Leave immediate false. No old approval authorizes these additions.
+
+The appliance probe refuses address work with staged-resolution-required
+before reserving. The separate interactive application workflow can hold
+short-lived fixes across independently approved steps in one process.
+Do not run it against a separate ledger beside the appliance. Before
+physical address commissioning approve one accounting owner and a
+protected interactive handoff. A previous standalone lookup does not
+authorize or persist a future lookup. Routine authority remains withheld.
+
 ## Release and provisioning
 
 Review the [ownership model](../architecture/GLASS_ONION_HOSTING.md#commute-service).
@@ -133,7 +159,7 @@ originals, any backups and old generations protected. No key for idle use.
   isolated review. A real grant requires independent/authorized-private
   for every point. Shaping in via is optional unless comparing alternatives.
   Preserve ordered stops. Do not infer access from a building centroid.
-- Household installation waits for the [address workflow](../architecture/GLASS_ONION_HOSTING.md#address-first-configuration).
+- Household installation waits for acceptance of the [address workflow](../architecture/GLASS_ONION_HOSTING.md#address-first-configuration).
   No manual GPS collection is required. Reject legacy pairs, unverified
   provenance and provider-derived points. Preserve old private files
   separately and never translate them into declarations of independent origin.

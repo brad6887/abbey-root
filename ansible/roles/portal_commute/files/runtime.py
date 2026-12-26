@@ -1,4 +1,4 @@
-# commute-contract: 6
+# commute-contract: 6B
 """Appliance entry point. Application imports are pinned together with this file."""
 import hashlib
 import json
@@ -87,6 +87,11 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time):
                                   cfg['refresh_minutes']*60)
     expires = now + interval
     deadline = time.monotonic() + interval
+    # The transient operator cannot carry fixes between independent invocations.
+    # Never charge for partial resolution that would exceed the three-call grant.
+    if adapter.cost(profile):
+        return dict(status='staged-resolution-required')
+    fixes = adapter.prepare(profile, None, clock) if adapter.directory else None
     routes = []
     retried = comparison = False
     for attempt in range(3):
@@ -96,11 +101,11 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time):
         if stamp >= expires or start >= deadline:
             return dict(status='expired')
         quota = budget.reserve(ledger, cfg['budget'], stamp, adapter.units,
-                               None if attempt else ident, max(900, interval))
+                               None if attempt else ident, max(900, interval), limits=adapter.products)
         if quota not in ('ok', 'warning'):
             return dict(status=quota)
         try:
-            batch = adapter.acquire(profile, times[0], comparison)
+            batch = adapter.acquire(profile, times[0], comparison, fixes=fixes, clock=clock)
         except Restricted:
             return dict(status='restricted')
         except Limited as exc:
