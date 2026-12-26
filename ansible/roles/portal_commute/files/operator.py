@@ -47,11 +47,21 @@ def write(target, source, public_group=False):
         path.replace(target)
 
 
+# Fixed internal labels only. Each operator/runtime invocation is a single process.
+STEP = 'startup'
+
+
+def checkpoint(label):
+    global STEP
+    STEP = label
+
+
 def command(action, *args):
     if action not in ('probe','stage'):
         return dispatch(action, *args)
     # Consume before preflight so failures cannot leave a reusable probe.
     approval = PRIVATE/('stage.json' if action=='stage' else 'once.json')
+    checkpoint('grant-source')
     safe(approval)
     with tempfile.TemporaryDirectory(dir='/run') as tmp:
         once = Path(tmp)/'approval'
@@ -71,10 +81,13 @@ def fingerprint(local, action):
 
 
 def dispatch(action, *args, once=None):
+    checkpoint('operator-identity')
     require(os.getuid() == 0 and (BASE/'.managed').read_text().strip() == 'Abbey commute v1')
+    checkpoint('disarm-check')
     inactive = subprocess.run(['systemctl', 'is-active', UNIT], capture_output=True)
     disarmed = inactive.stdout.strip() == b'inactive' and not GATE.exists() and not GATE.is_symlink()
     require(disarmed or action == 'install')
+    checkpoint('release-integrity')
     run('/usr/bin/python3', '-IB', str(BASE/'release.py'), 'inspect')
     local = ['/usr/sbin/runuser', '-u', USER, '--', *RUNTIME]
     if action == 'install':
@@ -107,7 +120,9 @@ def dispatch(action, *args, once=None):
     if action == 'digests':
         require(sys.stdout.isatty())
         return run(*local, 'check')
+    checkpoint('configuration')
     fingerprint(local, 'check')
+    checkpoint('ledger-marker')
     marker = PRIVATE/'ledger-created'
     require((BASE/'current/commissioning.py').is_file())
     if action == 'initialize':
@@ -121,10 +136,12 @@ def dispatch(action, *args, once=None):
         confirm('IMPORT-PHASE1')
         run(*local,'reconcile')
         return
+    checkpoint('ledger-audit')
     run(*local, 'audit')
     if action == 'audit':
         return
     key = PRIVATE/'here-api-key'
+    checkpoint('key-source')
     safe(key)
     if action == 'arm':
         safe(PRIVATE/'routine.json')
@@ -135,7 +152,9 @@ def dispatch(action, *args, once=None):
     require((action=='stage' and not args) or (action == 'probe' and len(args) == 2 and args[0] in ('1','2')
             and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', args[1])))
     require(once is not None)
+    checkpoint('stage-confirmation')
     confirm('STAGE' if action=='stage' else 'PROBE')
+    checkpoint('transient-unit')
     run('systemd-run', '--quiet', '--collect', '--wait', '--pipe',
         '--unit=glass-commute-commission', '--uid='+USER, '--gid='+USER,
         '-p', ('RuntimeMaxSec=180' if action=='stage' else 'RuntimeMaxSec=30'), '-p', 'TimeoutStopSec=2', '-p', 'LimitCORE=0',
@@ -153,4 +172,4 @@ if __name__ == '__main__':
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             command(*sys.argv[1:])
     except Exception:
-        sys.exit('Commute control failed. Keep disarmed and inspect local state.')
+        sys.exit('Commute control failed: '+STEP)

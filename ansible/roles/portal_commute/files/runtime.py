@@ -23,6 +23,7 @@ from acquisition import Limited, Restricted
 from policy import require
 
 ROOT = Path('/etc/glass-commute/current')
+COMMISSION_DIRECTORY = Path('/run/credentials/glass-commute-commission.service')
 LEDGER = Path('/var/lib/glass-commute/account.sqlite')
 CAPS = dict(daily=75, monthly=1000, daily_units=75, monthly_units=1000, warn_percent=75)
 
@@ -147,6 +148,15 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time, attempts=3):
     return dict(status='attempt-limit')
 
 
+# Fixed internal labels only. Each operator/runtime invocation is a single process.
+STEP = 'startup'
+
+
+def checkpoint(label):
+    global STEP
+    STEP = label
+
+
 def main(action, *args):
     os.umask(0o077)
     if action == 'serve' and 'COMMUTE_ACQUIRE' not in os.environ and ROOT.parent.is_dir() and not ROOT.exists():
@@ -154,6 +164,7 @@ def main(action, *args):
         require(all(entry.name == 'private' for entry in ROOT.parent.iterdir()))
         require(not any(LEDGER.parent.iterdir()))
         return serve(None)
+    checkpoint('configuration')
     cfg, data, digest = configuration(ROOT.parent / "incoming" if action == "validate" else ROOT)
     if action in ("check", "validate"):
         print(digest, here.fingerprint(cfg, data))
@@ -165,26 +176,31 @@ def main(action, *args):
         return serve(service.Service(cfg, LEDGER, Paused(data)))
     if action == 'serve':
         require(Path('/etc/systemd/system/glass-commute.service.d/90-acquisition.conf').is_file())
+    checkpoint('ledger-access')
     audit(LEDGER, cfg)
     if action == 'reconcile':
         commissioning.reconcile(LEDGER,cfg,int(time.time()))
         return
+    checkpoint('ledger-history')
     summary = commissioning.balance(LEDGER,cfg,int(time.time()))
     if action == 'audit':
         print(json.dumps(summary))
         return
     if action == 'stage':
+        checkpoint('credential-directory')
         directory = Path(os.environ['CREDENTIALS_DIRECTORY'])
-        grant = json.loads(here.private(directory/'approval'))
-        key = here.appliance_key()
-        require(key.is_file() and not key.is_symlink() and key.stat().st_uid==os.getuid()
-                and not key.stat().st_mode & 0o077 and 16 <= key.stat().st_size <= 258)
+        require(directory == COMMISSION_DIRECTORY)
+        checkpoint('approval-delivery')
+        grant = json.loads(here.delivered(directory/'approval'))
+        checkpoint('key-delivery')
+        here.delivered(here.appliance_key())
         def confirm(word):
             require(input('Confirm '+word+': ')==word)
         def emit(row):
             print(json.dumps(row),flush=True)
-        state = commissioning.staged(cfg,data,LEDGER,digest,BASE.name,grant,commission,confirm,emit)
+        state = commissioning.staged(cfg,data,LEDGER,digest,BASE.name,grant,commission,confirm,emit,checkpoint=checkpoint)
         emit(dict(status=state))
+        checkpoint('commission-outcome')
         require(state in ('complete','resolved'))
         return
     require(action in ('probe', 'serve'))
@@ -226,4 +242,4 @@ if __name__ == '__main__':
     try:
         main(*sys.argv[1:])
     except Exception:
-        sys.exit('Commute unavailable. Check release, private files, authority and ledger.')
+        sys.exit('Commute unavailable: '+STEP)

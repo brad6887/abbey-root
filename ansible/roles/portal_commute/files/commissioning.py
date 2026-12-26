@@ -112,15 +112,19 @@ def diagnostic(product, status, headers, sent, received):
 
 
 def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
-           clock=time.time, transport=None):
+           clock=time.time, transport=None, checkpoint=lambda label: None):
     """One foreground session. No authority is derived from another purpose."""
+    checkpoint('grant-schema')
     fields(grant,'configuration release issued expires token profiles geocodes searches resolution routing')
     require('locations' in data and not data['immediate'])
+    checkpoint('grant-binding')
     require(grant['configuration']==digest and grant['release']==release)
+    checkpoint('profile-selection')
     ids = grant['profiles']
     require(type(ids) is list and 1<=len(ids)<=2 and all(type(i) is int and i in (1,2) for i in ids)
             and len(set(ids))==len(ids))
     start = int(clock())
+    checkpoint('grant-lifetime')
     issued = number(grant['issued'],1,start)
     end = number(grant['expires'],start+1,issued+180)
     deadline = time.monotonic()+min(180,end-clock())
@@ -132,17 +136,22 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
     keys = list(dict.fromkeys(k for p in selected for k in
                 [p['origin'],*data['routes'][str(p['id'])]['via'],data['routes'][str(p['id'])]['arrival']]))
     directory = data['locations']
+    checkpoint('resolution-counts')
     remaining = dict(geocode=number(grant['geocodes'],0,6),search=number(grant['searches'],0,2))
     require(remaining['geocode']==sum('address' in directory[k] for k in keys))
     require(remaining['search']==sum('business' in directory[k] for k in keys))
+    checkpoint('resolution-consent')
     here.authorize(cfg,data,grant['resolution'],'resolve')
     routing = grant['routing']
     if routing is not None:
+        checkpoint('routing-counts')
         fields(routing,'date approval attempts')
         attempts = routing['attempts']
         require(type(attempts) is dict and attempts and set(attempts)<=set(map(str,ids)))
         require(sum(number(v,1,3) for v in attempts.values())<=3)
+        checkpoint('departure-date')
         day = date.fromisoformat(routing['date'])
+        checkpoint('routing-consent')
         here.authorize(cfg,data,routing['approval'],'probe')
         for profile in selected:
             if str(profile['id']) not in attempts:
@@ -150,7 +159,9 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
             require(attempts[str(profile['id'])] >= 1+int(profile['alternatives']))
             require(policy.eligible(profile,cfg['holidays'],day))
             require(start < policy.basis(profile,day,0)[0] <= start+7*86400)
+    checkpoint("ledger-balance")
     balance(path,cfg,start)
+    checkpoint('session-claim')
     claim(path,grant['token'],start)
     limits = data['products']
 
@@ -182,8 +193,10 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
 
     resolver=locations.Resolver(exchange,report)
     try:
+        checkpoint('resolution-confirmation')
         confirm('RESOLVE')
         valid()
+        checkpoint('location-resolution')
         for key in keys:
             entry=directory[key]
             fix=resolver.resolve(key,entry,charge,clock)
@@ -199,8 +212,10 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
             ident=profile['id']
             if str(ident) not in attempts:
                 continue
+            checkpoint('routing-confirmation')
             confirm('ROUTE-'+str(ident))
             valid()
+            checkpoint('route-comparison')
             adapter=here.Here(cfg,data,here.exchange,authorization=routing['approval'],purpose='probe')
             adapter.cached_only=True
             adapter.resolver=resolver

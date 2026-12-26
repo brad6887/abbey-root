@@ -380,3 +380,77 @@ a grant to bypass an exhausted allowance.
 uses UTC. The supplied usage dates support UTC for local accounting.
 Check statements for contractual differences and any delayed usage before
 import. Do not translate household schedules or assign guessed request times.
+
+## After historical reconciliation
+
+The [Phase 8 record](../session-updates/2026-12-26-glass-onion-phase-8.md)
+documents the completed production import. Never repeat initialization or
+reconciliation for this installation. Verify the receipt and effective
+periods using audit while stopped and disarmed. Investigate missing state
+against protected recovery material. Never create a replacement ledger.
+
+Keep the intersection-capable runtime paired with compatible private inputs.
+The Phase 7 code archive remains available but cannot load this configuration
+or use first-boot fallback with existing accounting. If recovery requires
+incompatible code, keep commute disabled and preserve the ledger, marker,
+receipts and private generations. Leave hosting and weather operating.
+
+## Phase 9A resumption
+
+The dedicated credential is already installed. Do not repeat delivery or
+initialize accounting. See the [commissioning hold](../session-updates/2026-12-26-glass-onion-phase-8.md).
+Before creating any grant, reconcile the account-specific response with
+the [Base Plan exclusions](https://www.here.com/get-started/pricing/base-plan-restrictions)
+and [platform terms](https://legal.here.com/us-en/terms/here-platform-terms).
+Verify the exact text-only credit, applicable supplier notices and permitted
+one-time handling privately. Do not attest based on a successful key check.
+Recheck the eligible future date, caps and balances. Use the protected
+interactive sequence above only after clearance. Never transcribe private
+grant fields or record route output. No routine permission follows.
+
+The [first supervised attempt](../session-updates/2026-12-26-glass-onion-phase-8.md)
+records the owner's bounded decision and a local pre-claim failure. A
+consumed file does not imply that a ledger session was claimed. Check both
+before interpreting the outcome. Never replay the token. Require isolated
+pre-claim validation and fresh authority before another supervised attempt.
+
+### Diagnosing staged startup before a retry
+
+The corrected staged runtime requires a matching application package and
+controller release pin. Review and deploy both together under separate
+authorization, with acquisition disarmed. Verify installed hashes and the
+retained rollback release before any new grant. A dashboard refresh alone
+cannot change credential delivery.
+
+On Ubuntu Dev run `sudo -n python3 -IB tests/commute-stage.py` from Abbey
+Root with the sibling application checkout. This exercises the real transient
+unit using temporary roots, a substitute service account, fictional secrets
+and a private network with simulated requests. Verify package integrity
+separately with `python3 -B tests/test-commute.py`.
+
+Use the most specific fixed category from the protected terminal. A parent
+`transient-unit` failure may simply report the child exit. If no child
+category appears, inspect systemd exit status and unit setup first.
+
+| Checkpoint | Check without printing private values |
+| --- | --- |
+| operator-identity, disarm-check, release-integrity, configuration | Privileged entry point, stopped snapshot, absent routine gate, matching package and validated generation |
+| grant-source, key-source, stage-confirmation | Root-only originals and explicit operator input |
+| credential-directory, approval-delivery, key-delivery | Exact unit path, read-only mount, directory traversal, credential ACL and encoding |
+| grant-schema, grant-binding, grant-lifetime, profile-selection | Schema, active generation and release, clock and authorized selection |
+| resolution-counts, routing-counts, departure-date, resolution-consent, routing-consent | Exact bounds and independent purposes for the selected profile |
+| ledger-marker, ledger-audit, ledger-access, ledger-history, ledger-balance, session-claim | Existing ledger identity, access, integrity, history, headroom and possible prior claim |
+| resolution-confirmation, routing-confirmation | Interactive pipe and explicit consent at each prompt |
+| location-resolution, route-comparison, commission-outcome | Bounded provider outcome and actual reservations before stopping |
+
+Keep source files root-only. The mounted copies can be root-owned with a
+named service UID ACL. Their group mode bits reflect the ACL mask. Never
+grant group access or change ownership to work around rejection. Never log
+grant contents, hashes, secrets or raw exceptions.
+
+On failure stop the attempt. Follow the withdrawal and snapshot restoration
+procedure above. Verify the unit and credential mount disappeared, the grant
+and routine gate are absent, and the snapshot endpoint and dashboard are
+healthy. Compare session count and category balances independently. Keep
+all reservations and the original ledger. Investigate offline before any
+separately approved new session. Scope is staged commissioning only.

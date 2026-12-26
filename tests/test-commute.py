@@ -133,11 +133,14 @@ class Deployment(unittest.TestCase):
             ctx.enter_context(patch.multiple(runtime,LEDGER=self.path,BASE=Path('/fixture')/SHA))
             ctx.enter_context(patch.object(runtime,'configuration',return_value=(self.cfg,data,'fixture')))
             ctx.enter_context(patch.dict(os.environ,dict(CREDENTIALS_DIRECTORY=str(self.root)),clear=True))
+            ctx.enter_context(patch.object(runtime,'COMMISSION_DIRECTORY',self.root))
             ctx.enter_context(patch.object(runtime.here,'appliance_key',return_value=key))
+            # This test uses regular files. Real ACL delivery is covered by commute-stage.py.
+            ctx.enter_context(patch.object(runtime.here,'delivered',side_effect=runtime.here.private))
             exchange=ctx.enter_context(patch.object(runtime.here,'request',side_effect=here_preview.geocode))
             ctx.enter_context(patch('builtins.input',return_value='RESOLVE'))
             output=ctx.enter_context(patch('sys.stdout',new_callable=io.StringIO))
-            with self.assertRaises(ValueError):
+            with self.assertRaises(FileNotFoundError):
                 runtime.main('stage')
             exchange.assert_not_called()
             key.write_text('fictional-commissioning-placeholder')
@@ -164,6 +167,18 @@ class Deployment(unittest.TestCase):
         self.assertEqual(self.calls.count('time_aware'),2)
         self.assertEqual(sum(e.get('match')=='exact intersection' for e in self.events),1)
         self.assertNotIn('Sampleville',json.dumps(self.events))
+
+    def test_phase8_recovery(self):
+        old={name:subprocess.check_output(['git','-C',APP,'show','58591b5:commute/'+name],text=True)
+             for name in release.NAMES}
+        for name in ('runtime.py','commissioning.py'):
+            old[name]=subprocess.check_output(['git','-C',ROOT,'show',
+                'ca7b320:ansible/roles/portal_commute/files/'+name],text=True)
+        payload=json.dumps([REV,old]).encode()
+        digest=hashlib.sha256(payload).hexdigest()
+        with self.assertRaises(ValueError):
+            release.verify(payload,REV,digest)
+        self.assertEqual(release.verify(payload,REV,digest,retained=True),old)
 
     def test_phase7_recovery(self):
         old={name:subprocess.check_output(['git','-C',APP,'show','db3ef87:commute/'+name],text=True)
