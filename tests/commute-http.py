@@ -17,8 +17,8 @@ import here_preview
 
 
 def run(tmp,binary,mime):
-    profiles,_ = here_preview.profiles()
-    api = runtime.service.Service(profiles,tmp/'never-created',runtime.Paused())
+    profiles,data = here_preview.profiles()
+    api = runtime.service.Service(profiles,tmp/'never-created',runtime.Paused(data))
     addr = '127.0.0.1'
     with runtime.service.LocalServer(api,0) as listener:
         upstream = listener.server_port

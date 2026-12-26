@@ -1,3 +1,4 @@
+# commute-contract: 6
 """Appliance entry point. Application imports are pinned together with this file."""
 import hashlib
 import json
@@ -17,7 +18,7 @@ import budget
 import here
 import policy
 import service
-from acquisition import Limited, PlannedProvider
+from acquisition import Limited, Restricted
 from policy import require
 
 ROOT = Path('/etc/glass-commute/current')
@@ -55,15 +56,21 @@ def audit(path, cfg):
             require(profile in (0, 1, 2) and 0 < until <= 10**11)
 
 
-class Paused(PlannedProvider):
-    # Production contract with no readings. No transport or acquisition threads.
+class Paused(here.Here):
+    """Expose validated aliases via Service.read without a transport."""
     live = True
+    purpose = None
+
+    def __init__(self, data):
+        self.routes = data['routes']
+
+    def acquire(self, *args, **kwargs):
+        raise PermissionError()
 
 
-def serve(cfg, adapter=None, port=18081):
-    api = service.Service(cfg, LEDGER, adapter or Paused())
+def serve(api, port=18081):
     with service.LocalServer(api, port) as server:
-        if adapter:
+        if api.provider.purpose == 'routine':
             for ident in api.profiles:
                 Thread(target=service.poll, args=(api, ident), daemon=True).start()
         server.serve_forever()
@@ -78,17 +85,24 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time):
     require(now < times[0] <= now + 7 * 86400)
     _, interval = policy.schedule(profile, cfg['holidays'], times[0]-1,
                                   cfg['refresh_minutes']*60)
+    expires = now + interval
+    deadline = time.monotonic() + interval
     routes = []
     retried = comparison = False
     for attempt in range(3):
         stamp = int(clock())
         require(now <= stamp < min(now+30, times[0]))
+        start = time.monotonic()
+        if stamp >= expires or start >= deadline:
+            return dict(status='expired')
         quota = budget.reserve(ledger, cfg['budget'], stamp, adapter.units,
                                None if attempt else ident, max(900, interval))
         if quota not in ('ok', 'warning'):
             return dict(status=quota)
         try:
             batch = adapter.acquire(profile, times[0], comparison)
+        except Restricted:
+            return dict(status='restricted')
         except Limited as exc:
             delay = exc.args[0]
             budget.pause(ledger, max(stamp+900, int(clock())+delay+1 if delay >= 0 else -delay))
@@ -98,6 +112,10 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time):
                 raise
             retried = True
             continue
+        expires = min(expires, stamp + batch.lifetime)
+        deadline = min(deadline, start + batch.lifetime)
+        if not stamp <= clock() < expires or time.monotonic() >= deadline:
+            return dict(status='expired')
         if not comparison and not batch:
             return dict(status='no-route')
         routes.extend(batch)
@@ -107,8 +125,13 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time):
         result = policy.decide(profile, times, routes)
         if not result:
             return dict(status='no-safe-route')
-        return dict(status=quota, attempts=attempt+1, route=result['route'],
-                    total=result['total'], stop=result['stop'], savings=result['savings'])
+        advice = {k: result[k] for k in ('route', 'total', 'stop', 'savings')}
+        row = dict(status=quota, attempts=attempt+1, advice=advice, simulated=not adapter.live,
+                   acquiredAt=now, expiresAt=expires)
+        output = here.credited(row)
+        if not stamp <= clock() < expires or time.monotonic() >= deadline:
+            return dict(status='expired')
+        return output
     raise ValueError()
 
 
@@ -116,36 +139,39 @@ def main(action, *args):
     os.umask(0o077)
     cfg, data, digest = configuration(ROOT.parent / "incoming" if action == "validate" else ROOT)
     if action in ("check", "validate"):
-        print(digest)
+        print(digest, here.fingerprint(cfg, data))
         return
     if action == 'initialize-reconciled':
         budget.initialize(LEDGER, cfg['budget']['zone'])
         return
     if action == 'serve' and os.environ.get('COMMUTE_ACQUIRE') != 'approved':
-        return serve(cfg)
+        return serve(service.Service(cfg, LEDGER, Paused(data)))
     if action == 'serve':
         require(Path('/etc/systemd/system/glass-commute.service.d/90-acquisition.conf').is_file())
     audit(LEDGER, cfg)
     if action == 'audit':
         return
     require(action in ('probe', 'serve'))
-    require(all(lat and lon for r in data['routes'].values() for lat, lon in r['points'].values()))
     credentials = Path(os.environ['CREDENTIALS_DIRECTORY'])
     approval = json.loads(here.private(credentials/'approval'))
+    require(type(approval) is dict and 'application' in approval)
+    consent = approval.pop('application')
     require(approval == dict(configuration=digest, release=BASE.name, units=data['units'],
-                             purpose=[action, *args], approved=['household', 'credential',
-                             'licensing', 'attribution', 'metering']))
-    require(type(approval['units']) is int)
-    require((credentials/'here-api-key').is_file())
+                             purpose=[action, *args]) and type(approval['units']) is int)
+    purpose = 'routine' if action == 'serve' else 'probe'
+    here.authorize(cfg, data, consent, purpose)
+    key = credentials/'here-api-key'
+    require(key.is_file() and not key.is_symlink() and key.stat().st_uid == os.getuid()
+            and not key.stat().st_mode & 0o077 and 16 <= key.stat().st_size <= 258)
     # Reuse the application's fixed HOME-relative reader, with no secret in env.
     with tempfile.TemporaryDirectory() as home:
         config = Path(home)/'.config'
         config.mkdir()
         (config/'glass-onion').symlink_to(credentials)
         os.environ['HOME'] = home
-        adapter = here.Here(cfg, data, here.exchange)
         if action == 'serve':
-            return serve(cfg, adapter)
+            return serve(service.routine(cfg, data, LEDGER, consent))
+        adapter = here.Here(cfg, data, here.exchange, authorization=consent, purpose='probe')
         ident, travel = args
         print(json.dumps(commission(cfg, adapter, LEDGER, int(ident), date.fromisoformat(travel))))
 

@@ -52,11 +52,23 @@ class Deployment(unittest.TestCase):
     def probe(self, day=None):
         return runtime.commission(self.cfg,self.adapter,self.path,1,day or self.monday,lambda:self.clock)
 
+    def test_contract_pin(self):
+        self.assertEqual(BODY, release.build(APP))
+        for file in ('runtime.py','service.py'):
+            rev,files=json.loads(BODY)
+            files[file]='# legacy version'
+            altered=json.dumps([rev,files]).encode()
+            with self.assertRaises(ValueError):
+                release.verify(altered,rev,hashlib.sha256(altered).hexdigest())
+
     def test_weekend(self):
         saved = json.dumps(self.cfg)
         result = self.probe()
-        self.assertEqual(result,dict(status='ok',attempts=2,route='alternative',
-                                     total=1140,stop=300,savings=360))
+        self.assertEqual(result['attempts'],2)
+        self.assertEqual(result['status'],'ok')
+        self.assertEqual(result['advice'],dict(route='alternative',total=1140,stop=300,savings=360))
+        self.assertEqual(result['acquiredAt'],self.clock)
+        self.assertGreater(result['expiresAt'],self.clock)
         self.assertEqual(json.dumps(self.cfg),saved)
         self.assertEqual(self.probe()['status'],'cooldown')
         self.assertEqual(self.exchange.call_count,2)
@@ -65,6 +77,110 @@ class Deployment(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute('select stamp,daily,monthly_units from counters').fetchone(),
                              (self.clock,2,2))
+
+    def test_restricted_second_leg(self):
+        def deny(params):
+            status, headers, body = here_preview.simulate(params)
+            if self.exchange.call_count == 2:
+                headers[-1] = ('Cache-Control','no-store')
+            return status, headers, body
+        self.exchange.side_effect = deny
+        self.assertEqual(self.probe(), {'status':'restricted'})
+        self.assertEqual(self.exchange.call_count, 2)
+
+    def test_expired_during_comparison(self):
+        def delayed(params):
+            status, headers, body = here_preview.simulate(params)
+            if self.exchange.call_count == 1:
+                headers[-1] = ('Cache-Control','max-age=4')
+            else:
+                self.clock += 5
+            return status, headers, body
+        self.exchange.side_effect = delayed
+        self.assertEqual(self.probe(), {'status':'expired'})
+
+    def test_budget(self):
+        self.cfg['budget']['daily'] = 1
+        self.assertEqual(self.probe()['status'],'exhausted')
+        self.assertEqual(self.exchange.call_count,1)
+
+    def test_schema(self):
+        point = next(iter(self.data['routes']['1']['points'].values()))
+        for field,value in [('source','provider'),('retention','unknown'),('access',[91,0])]:
+            with patch.dict(point,{field:value}), self.assertRaises(ValueError):
+                runtime.here.check(self.cfg,self.data)
+        with patch.dict(self.data['routes']['1'],commuter='Private 123'), self.assertRaises(ValueError):
+            runtime.here.check(self.cfg,self.data)
+        with patch.dict(self.data['routes']['1'],corridor='unapproved'), self.assertRaises(ValueError):
+            runtime.here.check(self.cfg,self.data)
+
+    def invoke(self, routine=False, wrong=False, missing=False):
+        for r in self.data['routes'].values():
+            for point in r['points'].values():
+                point.update(source='independent',retention='authorized-private')
+        args = ['serve'] if routine else ['probe','1',self.monday.isoformat()]
+        grant = dict(provider='HERE',configuration=runtime.here.fingerprint(self.cfg,self.data),
+                     purpose='routine' if routine else 'probe',
+                     approved=['household','dedicated-app-and-key','entitlement','metering',
+                               'visible-credit-and-supplier-link','http-expiry',
+                               'scheduled-use' if routine else 'one-shot'])
+        if wrong:
+            grant['purpose']='probe' if routine else 'routine'
+        approval = dict(release=SHA,configuration='fixture',purpose=args,units=1,application=grant)
+        files = {'approval':json.dumps(approval)}
+        (self.root/"here-api-key").unlink(missing_ok=True)
+        if not missing:
+            files['here-api-key']='fictional-test-value'
+        for name, text in files.items():
+            (self.root/name).write_text(text)
+            (self.root/name).chmod(0o600)
+        from contextlib import ExitStack
+        with ExitStack() as ctx:
+            ctx.enter_context(patch.multiple(runtime, LEDGER=self.path, BASE=Path('/fixture')/SHA))
+            ctx.enter_context(patch.object(runtime,'configuration',return_value=(self.cfg,self.data,'fixture')))
+            ctx.enter_context(patch.dict(os.environ,dict(CREDENTIALS_DIRECTORY=str(self.root),
+                COMMUTE_ACQUIRE='approved'),clear=True))
+            ctx.enter_context(patch.object(runtime.here,'exchange',self.exchange))
+            serve=ctx.enter_context(patch.object(runtime,'serve'))
+            output=ctx.enter_context(patch('builtins.print'))
+            if routine:
+                original = Path.is_file
+                ctx.enter_context(patch.object(Path,'is_file',lambda p:p.name=='90-acquisition.conf' or original(p)))
+            else:
+                original = runtime.commission
+                ctx.enter_context(patch.object(runtime,'commission',lambda *a:original(*a,clock=lambda:self.clock)))
+            runtime.main(*args)
+            if routine:
+                return serve.call_args.args[0]
+            return json.loads(output.call_args.args[0])
+
+    def test_probe_credit(self):
+        out=self.invoke()
+        self.assertIn('HERE',out['credit'])
+        self.assertIn('supplier',out['notices'])
+        self.assertEqual(out['result']['advice']['stop'],300)
+        self.assertNotIn('fictional-test-value',json.dumps(out))
+
+    def test_routine(self):
+        api=self.invoke(routine=True)
+        api.clock=lambda:1798462800
+        self.assertIsNone(api.read(1)['advice'])
+        self.exchange.assert_not_called()
+        api.refresh(1)
+        row=api.read(1)
+        self.assertEqual(row['provider'],'here')
+        self.assertEqual(row['alias'],'Alex')
+        api.clock=lambda:row['expiresAt']
+        self.assertIsNone(api.read(1)['advice'])
+        self.assertEqual(self.exchange.call_count,2)
+
+    def test_separation(self):
+        for routine in (True,False):
+            with self.assertRaises(ValueError):
+                self.invoke(routine,missing=True)
+            with self.assertRaises(ValueError):
+                self.invoke(routine,wrong=True)
+        self.exchange.assert_not_called()
 
     def test_eligibility(self):
         for day in (date(2026,12,27),date(2027,1,4)):
@@ -93,8 +209,7 @@ class Deployment(unittest.TestCase):
     def test_missing_authority(self):
         for route in self.data["routes"].values():
             for point in route["points"].values():
-                point[0] += 10
-                point[1] += 10
+                point.update(source='independent',retention='authorized-private')
         with patch.object(runtime,'configuration',return_value=(self.cfg,self.data,'dummy')), \
                 patch.object(runtime,'LEDGER',self.path),patch.dict(os.environ,{},clear=True), \
                 patch.object(runtime.here,'exchange') as send:
@@ -102,14 +217,16 @@ class Deployment(unittest.TestCase):
                 runtime.main('probe','1',self.monday.isoformat())
             with patch.object(runtime,'serve') as serve:
                 runtime.main('serve')
-                serve.assert_called_once_with(self.cfg)
+                api = serve.call_args.args[0]
+                self.assertIsNone(api.provider.purpose)
+                self.assertEqual(api.read(1)['alias'],'Alex')
+                self.assertIsNone(api.read(1)['advice'])
             send.assert_not_called()
 
     def test_wrong_authority(self):
         for route in self.data['routes'].values():
             for point in route['points'].values():
-                point[0] += 10
-                point[1] += 10
+                point.update(source='independent',retention='authorized-private')
         approval = self.root/'approval'
         approval.write_text(json.dumps(dict(configuration='other', release=SHA, units=1,
             purpose=['probe','1',self.monday.isoformat()],
@@ -153,6 +270,48 @@ class Deployment(unittest.TestCase):
             self.probe()
         self.assertFalse(self.path.exists())
         self.exchange.assert_not_called()
+
+    def test_private_replacement(self):
+        (self.root/'.managed').write_text('Abbey commute v1')
+        inactive=subprocess.CompletedProcess([],3,stdout=b'inactive')
+        before=self.path.read_bytes()
+        profiles=self.root/'profiles.json'
+        routing=self.root/'routing.json'
+        profiles.write_text(json.dumps(self.cfg))
+        routing.write_text(json.dumps(self.data))
+        profiles.chmod(0o600)
+        routing.chmod(0o600)
+        def validate(*args):
+            if args[-1]=='validate':
+                runtime.configuration(self.root/'incoming',os.getuid())
+        from contextlib import ExitStack
+        with ExitStack() as ctx:
+            ctx.enter_context(patch.multiple(control,BASE=self.root,ROOT=self.root,
+                PRIVATE=self.root,GATE=self.root/'gate'))
+            ctx.enter_context(patch.object(control,'safe'))
+            ctx.enter_context(patch.object(control,'run',side_effect=validate))
+            ctx.enter_context(patch.object(control.shutil,'chown'))
+            ctx.enter_context(patch.object(control.subprocess,'run',return_value=inactive))
+            # Model only the operator identity check. All files belong to this fixture user.
+            uid=os.getuid()
+            def install():
+                with patch.object(control,'os',wraps=os) as system:
+                    system.getuid.return_value=0
+                    control.command('install')
+            install()
+            current=self.root/'current'
+            first=current.resolve()
+            routing.write_text('{}')
+            with self.assertRaises(ValueError):
+                install()
+            self.assertEqual(current.resolve(),first)
+            self.data['routes']['1']['commuter']='Pat'
+            routing.write_text(json.dumps(self.data))
+            install()
+            self.assertNotEqual(current.resolve(),first)
+            self.assertTrue(first.exists())
+            self.assertEqual(runtime.configuration(current,uid)[1]['routes']['1']['commuter'],'Pat')
+        self.assertEqual(before,self.path.read_bytes())
 
     def test_configuration(self):
         for name,obj in [('profiles',self.cfg),('routing',self.data)]:

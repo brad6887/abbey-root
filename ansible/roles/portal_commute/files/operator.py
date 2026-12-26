@@ -48,6 +48,21 @@ def write(target, source, public_group=False):
 
 
 def command(action, *args):
+    if action != 'probe':
+        return dispatch(action, *args)
+    # Consume before preflight so failures cannot leave a reusable probe.
+    approval = PRIVATE/'once.json'
+    safe(approval)
+    with tempfile.TemporaryDirectory(dir='/run') as tmp:
+        once = Path(tmp)/'approval'
+        try:
+            write(once, approval)
+        finally:
+            approval.unlink()
+        return dispatch(action, *args, once=once)
+
+
+def dispatch(action, *args, once=None):
     require(os.getuid() == 0 and (BASE/'.managed').read_text().strip() == 'Abbey commute v1')
     inactive = subprocess.run(['systemctl', 'is-active', UNIT], capture_output=True)
     require(inactive.stdout.strip() == b'inactive' and not GATE.exists())
@@ -93,23 +108,16 @@ def command(action, *args):
         return
     require(action == 'probe' and len(args) == 2 and args[0] in ('1','2')
             and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', args[1]))
-    approval = PRIVATE/'once.json'
-    safe(approval)
-    # Remove the reusable name before dispatch. The volatile staging file is
-    # never accepted as authority by a subsequent command.
-    with tempfile.TemporaryDirectory(dir='/run') as tmp:
-        once = Path(tmp)/'approval'
-        write(once, approval)
-        approval.unlink()
-        confirm('PROBE')
-        run('systemd-run', '--quiet', '--collect', '--wait', '--pipe',
-            '--unit=glass-commute-commission', '--uid='+USER, '--gid='+USER,
-            '-p', 'RuntimeMaxSec=30', '-p', 'TimeoutStopSec=2', '-p', 'LimitCORE=0',
-            '-p', 'PrivateTmp=yes', '-p', 'ProtectHome=yes', '-p', 'PrivateDevices=yes',
-            '-p', 'ProtectSystem=strict', '-p', 'ReadWritePaths=/var/lib/glass-commute',
-            '-p', 'NoNewPrivileges=yes', '-p', 'UMask=0077', '-p', 'SocketBindDeny=any',
-            '-p', 'LoadCredential=approval:'+str(once),
-            '-p', 'LoadCredential=here-api-key:'+str(key), *RUNTIME, 'probe', *args)
+    require(once is not None)
+    confirm('PROBE')
+    run('systemd-run', '--quiet', '--collect', '--wait', '--pipe',
+        '--unit=glass-commute-commission', '--uid='+USER, '--gid='+USER,
+        '-p', 'RuntimeMaxSec=30', '-p', 'TimeoutStopSec=2', '-p', 'LimitCORE=0',
+        '-p', 'PrivateTmp=yes', '-p', 'ProtectHome=yes', '-p', 'PrivateDevices=yes',
+        '-p', 'ProtectSystem=strict', '-p', 'ReadWritePaths=/var/lib/glass-commute',
+        '-p', 'NoNewPrivileges=yes', '-p', 'UMask=0077', '-p', 'SocketBindDeny=any',
+        '-p', 'LoadCredential=approval:'+str(once),
+        '-p', 'LoadCredential=here-api-key:'+str(key), *RUNTIME, 'probe', *args)
 
 
 if __name__ == '__main__':

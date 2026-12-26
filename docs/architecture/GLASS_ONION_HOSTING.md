@@ -337,10 +337,9 @@ safety limits, not evidence of an entitlement or zero charges.
   points and derived waypoints as provider results even after transcription.
   Require separate durable-use rights or replace with independently sourced
   inputs. Track expiry across old configuration generations, exports and
-  backups. The existing installer does not check provenance or retire old
-  generations. Extend both private schema and browser validation for approved
-  household names without allowing arbitrary provider text. A/B aliases can
-  be retained if preferred.
+  backups. The paired installer now checks the application's
+  private schema and declarations before atomic selection. Operators must
+  still establish actual rights and retire obsolete generations.
 - **Transient results.** The Platform Terms' general outside-platform limit
   of 30 days, subject to exceptions, is not permission to keep results for
   that long. The Location Services provision on prefetch, storage and caching
@@ -353,13 +352,17 @@ safety limits, not evidence of an entitlement or zero charges.
   deadline across comparisons and local policies. Never restart freshness
   on a browser read. Withdraw and purge expired results on all layers,
   including during outages, focus, suppression and background operation.
-- **Current gap.** At 98a3e17 the adapter retains Retry-After but discards
-  freshness directives. The Python service stores summaries in memory and
-  computes expiry from the refresh interval. The tab has a separate memory
-  cache. Hiding expired advice does not guarantee eviction. Downstream
-  no-store prevents HTTP caching there only. Preserve the SQLite separation
-  of counters, timestamps and cooldowns from route results. Keep route data
-  out of logs, browser persistence, accounting and archives.
+- **Phase 6 compatibility.** Glass Onion 25b6dd0 owns aliases, validation,
+  consent, HTTP lifetime calculation, display withdrawal and attribution.
+  Abbey pins the five application modules by aggregate digest and requires
+  a versioned wrapper plus separately approved whole-bundle digest.
+  The outer grant binds exact files, release, units and invocation. The inner
+  grant binds canonical content and purpose. Neither layer creates consent.
+  Dormant reads expose approved aliases without transport. Routine polling
+  uses the application factory. Commissioning enforces the shortest local
+  and provider deadline across all legs with wall and monotonic checks.
+  Emit credited output only within the deadline. No route archive, proxy
+  cache or ledger storage of results. A terminal cannot retract printed text.
 - **Acquisition.** The gated wrapper can start independent polling threads
   with live transport. No additional daemon is needed. The code does not
   establish permission to prefetch, particularly before a display window,
@@ -368,3 +371,34 @@ safety limits, not evidence of an entitlement or zero charges.
   from filling a cache for later use. Neither a refresh interval nor an API
   allowance grants prefetch rights. Keep browser GETs read-only and require
   explicit authority for commissioning and separate approval for routine use.
+
+## Address-first configuration
+
+Next application refinement before household setup. Ordinary street addresses
+are the primary private input. No commuter should have to gather GPS points.
+Phase 1 reported exact matches at all four locations. That evidence establishes
+feasibility only. Do not import the old coordinates. The Phase 6 service has
+no address resolver and currently requires explicit access pairs.
+
+- Keep original user text in protected versioned configuration independent
+  of disposable geocoder output. Offer independently supplied coordinates
+  as an advanced option, with optional separate road entrance and shaping.
+  Preserve the location ID across edits. Require confirmation for ambiguous
+  matches, changed locality, entrance or substituted destinations.
+- The application should resolve through a replaceable server-side geocoder,
+  prefer verified road access and record provenance, permitted purpose,
+  original acquisition and strict expiry separately. Confirm geocoding rights,
+  supplier notices and header policy independently of routing. No persistence
+  without explicit permission, including copies in old generations or backups.
+- Deduplicate identical active demand. Reuse only within permission, invalidate
+  on edit and resolve again on authorized demand after expiry. Avoid resolving
+  at every traffic refresh. If reuse is forbidden and just-in-time resolution
+  is unaffordable or unauthorized, withhold guidance and explain the limitation.
+- Reserve each geocode, search, retry and failure atomically before dispatch.
+  Maintain distinct product metering within shared protective ceilings and
+  cooldowns. Never use dashboard reads as an acquisition trigger.
+- Future Settings editing needs authenticated, separately authorized private
+  writes, validation and revocation of prior grants. Keep addresses and
+  coordinates out of public snapshots, browser persistence, logs and Git.
+  Abbey should package and validate the reviewed successor contract only
+  after fictional tests for edits, expiry, access review and budget exhaustion.

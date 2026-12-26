@@ -7,7 +7,7 @@ deployment, key transfer, household installation or live routing is approved.
 HERE responded to the household inquiry. Review the [guidance and unresolved
 requirements](../architecture/GLASS_ONION_HOSTING.md#here-use-and-retention-review)
 before commissioning. The response alone satisfies no approval field.
-The pinned release cannot yet meet the live presentation and retention gates. Keep unattended routing off
+The paired release implements credit and expiry. Provider clearance remains open. Keep unattended routing off
 until separately approved. The installed dashboard baseline predates Traffic.
 A compatible dashboard release and its own acceptance are separate requirements.
 
@@ -21,8 +21,8 @@ A compatible dashboard release and its own acceptance are separate requirements.
    destination approaches and shaping points. Use independently supplied
    inputs with rights to keep them. Never promote provider geocodes into
    permanent profiles on the strength of the inquiry alone.
-3. Review the exact text-only credit and applicable supplier notices. Even
-   the current probe prints derived times and savings without a credit.
+3. Review the exact text-only credit and applicable supplier notices. The probe
+   uses the application credit and supplier link.
    Require a compliant operator presentation or a specifically permitted
    validation procedure before a live probe. No recording of route output.
 4. Confirm permitted handling of both legs of a comparison and deletion of
@@ -38,7 +38,7 @@ and dashboard separately. Build outside both repositories on Ubuntu Dev.
 
 ```sh
 umask 077
-rev=98a3e17bd212d3c623f3f2314b1830849856a38d
+rev=25b6dd09015c87474c8a81766e27001cf96ffd16
 test "$(git -C ../glass-onion rev-parse HEAD)" = "$rev" || exit 1
 mkdir -p ~/portal-artifacts
 out=$(mktemp -d "$HOME/portal-artifacts/.build.XXXXXXXX")
@@ -58,7 +58,7 @@ checkout, use normal inventory authentication and pinned SSH keys.
 set -e
 umask 077
 export ANSIBLE_HOST_KEY_CHECKING=True
-rev=98a3e17bd212d3c623f3f2314b1830849856a38d
+rev=25b6dd09015c87474c8a81766e27001cf96ffd16
 read -r -p 'Approved SHA-256: ' sha
 [[ $sha =~ ^[0-9a-f]{64}$ ]]
 mkdir -p ~/portal-artifacts
@@ -119,11 +119,24 @@ originals, any backups and old generations protected. No key for idle use.
   confirmed familiar approach and no stop. Keep the five-minute savings
   minimum, toll and TEXpress exclusion for both. Use the existing adaptive
   schedule and vacation, holiday and remote-day suppressions.
-- Configure only public aliases and corridor labels accepted by both
-  application allowlists. The pinned release allows A/B and Alex/Sam,
-  not arbitrary names. Use A/B for private operation. Exact personal display
-  names require separately approved application changes. Review actual
-  lane evidence before advising either commuter.
+- Use the paired application templates in commute/profiles.example.json
+  and commute/routing.example.json. Generate a fresh fictional pair with
+  `python3 -B commute/operator_here.py template "$new_absolute_directory"`
+  from that repository outside the release build. Use check in place of
+  template to validate the pair offline. Keep the parent private and the
+  new directory outside Git. Do not initialize accounting there.
+- Optional commuter is a unique 1–14 character ASCII name with at most
+  one internal apostrophe or hyphen. Missing names use neutral rider IDs.
+  Only approved destination and corridor labels reach the browser.
+  Points are keyed by private ID and require name, latitude, longitude,
+  access pair, source and retention. Use fictional/example only for
+  isolated review. A real grant requires independent/authorized-private
+  for every point. Shaping in via is optional unless comparing alternatives.
+  Preserve ordered stops. Do not infer access from a building centroid.
+- Household installation waits for the [address workflow](../architecture/GLASS_ONION_HOSTING.md#address-first-configuration).
+  No manual GPS collection is required. Reject legacy pairs, unverified
+  provenance and provider-derived points. Preserve old private files
+  separately and never translate them into declarations of independent origin.
 
 Run the following administrative commands only while stopped and disarmed.
 
@@ -134,7 +147,8 @@ control install
 
 The operator verifies the selected bundle and validates staged files as
 the service identity before switching the private current symlink. Record
-the private configuration digest locally. Retain the previous cfg generation.
+both printed digests privately, first the exact file digest and then the
+canonical application fingerprint. Retain the previous cfg generation.
 To revert, reinstall both backed-up inputs together and validate again.
 Never copy accounting state into a release or config directory.
 
@@ -176,12 +190,14 @@ and eligible future travel date. Use YYYY-MM-DD within seven days.
 ```json
 {"configuration":"private digest","release":"bundle digest","units":1,
  "purpose":["probe","1","YYYY-MM-DD"],
- "approved":["household","credential","licensing","attribution","metering"]}
+ "application":{"provider":"HERE","configuration":"application fingerprint",
+ "purpose":"probe","approved":["household","dedicated-app-and-key",
+ "entitlement","metering","visible-credit-and-supplier-link","http-expiry","one-shot"]}}
 ```
 
 Run `control probe 1 YYYY-MM-DD` on the target with the selected date
 and confirm PROBE interactively. The operator consumes the approval before
-dispatch and uses a collected transient service with a 30-second lifetime.
+preflight, including failed attempts, and uses a collected transient service with a 30-second lifetime.
 It never starts the API. A weekend can request the upcoming Monday's normal
 departure. The travel date must be eligible. Real wall time governs the
 ledger and Retry-After. Allow up to three reservations including one shared
@@ -200,7 +216,10 @@ and explicit permission for the acquisition pattern. If advance fetching
 is not permitted, leave the poller off and redesign around permitted demand
 without letting browser reads spend transactions. Only after
 commissioning and acceptance prepare routine.json with the same attestations
-and digests but purpose ["serve"]. With the API disabled, use `control arm`
+and digests but outer purpose ["serve"], inner purpose "routine" and
+final attestation "scheduled-use" in place of "one-shot". Verify each
+decision independently. Never transform an existing probe grant into a
+routine grant. The wrapper checks both layers at startup before polling. With the API disabled, use `control arm`
 and explicitly confirm ENABLE-ROUTINE. This installs the reviewed credential
 drop-in and reloads systemd. Inspect it, then separately authorize
 `sudo systemctl enable --now glass-commute.service`. Routine acquisition
@@ -213,6 +232,37 @@ run `commute rollback --check` and `commute rollback`, restore compatible
 configuration as needed, audit and restart only the disarmed API. A failed
 first deployment stays stopped. Missing or damaged code requires a verified
 replacement. Never overwrite an existing release or roll back accounting.
+
+Only rollback within the verified module contract. The previous Phase 5
+bundle cannot be selected with this verifier. If no compatible pair exists
+leave the API disabled, retain the ledger and recover the reviewed release.
+Keep private generations only while authorized. Revoke old approvals on
+every configuration, release or credential change.
+
+## Production readiness sequence
+
+1. With separate authorization provision disarmed, verify no workers,
+   credentials or gate, then check zero-change repeat and reboot persistence.
+2. Verify the paired frontend and service releases independently. Deploy
+   the dashboard with Traffic idle and confirm weather and kiosk continuity.
+3. Complete address support and private review. Install validated profiles,
+   test aliases, suppressed states and replacement rollback with no key.
+4. Reconcile actual provider usage, unit weights and reset period. Audit
+   the existing ledger or exclusively initialize once at a clean boundary.
+5. Verify rights, notices and dedicated identity before private key delivery.
+   Stop and disarm before staging one profile/date grant.
+6. Separately authorize one bounded probe. Inspect the credited result only
+   until expiresAt. Use an unrecorded console and clear its scrollback.
+   Restricted or expired comparisons supply a status without route advice.
+   Verify grant withdrawal, usage and cooldown even after failure.
+7. Confirm actual Date, Age, Cache-Control, Expires and any restrictions
+   for each exchange. The current wrapper exposes only effective expiry
+   or a refusal. Prepare a separately reviewed, redacted header diagnostic
+   before this trial. Never enable raw HTTP tracing or capture requests.
+8. Only after provider clarification and fresh explicit approval arm routine
+   acquisition. Verify actual expiry, throttling and accounting. Disable on
+   discrepancy. Check credits and legibility across rotation and focus on
+   the physical dashboard and obtain household acceptance.
 
 ## Acceptance checklist
 

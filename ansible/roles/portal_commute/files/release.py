@@ -9,12 +9,20 @@ import sys
 import tempfile
 
 NAMES = ('acquisition.py', 'budget.py', 'here.py', 'policy.py', 'service.py')
+# Reviewed application modules. Update only after contract and rollback tests.
+MODULES = '8716c4f8518740a84cdc0f865fedd7fd3c8a1180067afa6c2bf18ab2f495a2a9'
 ROOT = Path('/opt/glass-commute')
 
 
 def require(value):
     if not value:
         raise ValueError('Invalid commute release')
+
+
+def compatible(files):
+    modules = {name: files[name] for name in NAMES}
+    require(hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest() == MODULES)
+    require(files['runtime.py'].startswith('# commute-contract: 6\n'))
 
 
 def build(app):
@@ -24,6 +32,7 @@ def build(app):
     revision = git('rev-parse', 'HEAD').decode().strip()
     files = {n: git('show', revision+':commute/'+n).decode() for n in NAMES}
     files['runtime.py'] = Path(__file__).with_name('runtime.py').read_text()
+    compatible(files)
     return json.dumps([revision, files], sort_keys=True, separators=(',', ':')).encode()
 
 
@@ -31,6 +40,7 @@ def verify(body, revision, digest):
     require(re.fullmatch('[a-f0-9]{40}', revision) and hashlib.sha256(body).hexdigest() == digest)
     rev, files = json.loads(body)
     require(rev == revision and set(files) == {*NAMES, 'runtime.py'})
+    compatible(files)
     for name, source in files.items():
         compile(source, name, 'exec')
     return files
