@@ -9,7 +9,7 @@ Generated automatically by Ansible.
 | Hosts | 7 |
 | Docker Hosts | 2 |
 | Homepage Servers | 5 |
-| Inventory Groups | 14 |
+| Inventory Groups | 15 |
 
 ---
 
@@ -135,6 +135,7 @@ Glass Onion home dashboard
 
 - portals
 - portal_deployment_targets
+- commute_targets
 - display_targets
 - kiosk_targets
 

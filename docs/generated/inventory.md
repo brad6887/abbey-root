@@ -21,6 +21,10 @@ Generated automatically by Ansible.
 - sites01
 - ubuntu-dev01
 
+### commute_targets
+
+- glass-onion
+
 ### display_targets
 
 - glass-onion

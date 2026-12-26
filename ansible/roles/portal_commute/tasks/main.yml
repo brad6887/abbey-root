@@ -1,0 +1,141 @@
+---
+- name: Inspect commute installation and independent gates
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /opt/glass-commute/.managed
+    - /etc/systemd/system/glass-commute.service.d/90-acquisition.conf
+    - /opt/glass-commute/current
+  register: installation
+
+- name: Inspect service without starting it
+  ansible.builtin.command: systemctl is-active glass-commute.service
+  register: running
+  failed_when: running.rc not in [0,3,4]
+  changed_when: false
+  check_mode: false
+
+- name: Report operating boundaries
+  ansible.builtin.debug:
+    msg:
+      target: "{{ inventory_hostname }}"
+      state: "{{ running.stdout }}"
+      acquisition_gate: "{{ installation.results[1].stat.exists }}"
+      release: "{{ installation.results[2].stat.lnk_source | default('absent') }}"
+      action: "{{ commute_action }}"
+
+- name: Require managed installation and offline maintenance
+  ansible.builtin.assert:
+    that:
+      - commute_action in ['status','provision'] or installation.results[0].stat.exists
+      - commute_action in ['status','disable','stop'] or not installation.results[1].stat.exists
+      - commute_action not in ['deploy','rollback'] or running.stdout == 'inactive'
+      - commute_action not in ['deploy','rollback'] or commute_revision is match('^[a-f0-9]{40}$')
+      - commute_action not in ['deploy','rollback'] or commute_sha256 is match('^[a-f0-9]{64}$')
+
+- name: Verify marker
+  ansible.builtin.command: grep -Fxq 'Abbey commute v1' /opt/glass-commute/.managed
+  check_mode: false
+  changed_when: false
+  when: installation.results[0].stat.exists
+
+- name: Provision service prerequisites
+  ansible.builtin.include_tasks: provision.yml
+  when: commute_action == 'provision'
+
+- name: Verify candidate on controller
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -IB
+      - "{{ role_path }}/files/release.py"
+      - verify
+      - "{{ lookup('env','HOME') }}/portal-artifacts/{{ commute_sha256 }}.commute"
+      - "{{ commute_revision }}"
+      - "{{ commute_sha256 }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  when: commute_action == 'deploy'
+
+- name: Transfer verified code only
+  ansible.builtin.copy:
+    src: "{{ lookup('env','HOME') }}/portal-artifacts/{{ commute_sha256 }}.commute"
+    dest: /opt/glass-commute/candidate
+    owner: root
+    group: root
+    mode: '0600'
+  register: transfer
+  when: commute_action == 'deploy'
+
+- name: Reverify on target and atomically select release
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -IB
+      - /opt/glass-commute/release.py
+      - "{{ commute_action }}"
+      - "{{ commute_revision }}"
+      - "{{ commute_sha256 }}"
+      - "{{ 'check' if ansible_check_mode else 'apply' }}"
+  register: selection
+  changed_when: selection.stdout == 'switch'
+  check_mode: false
+  when:
+    - commute_action in ['deploy','rollback']
+    - not (ansible_check_mode and transfer.changed)
+
+- name: Stop service before withdrawal
+  ansible.builtin.systemd_service:
+    name: glass-commute.service
+    state: stopped
+    enabled: false
+  when: commute_action in ['stop','disable']
+
+- name: Withdraw routine authorization
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/glass-commute.service.d/90-acquisition.conf
+    - /etc/glass-commute/private/routine.json
+    - /etc/glass-commute/private/once.json
+  register: withdrawal
+  when: commute_action == 'disable'
+
+- name: Load corrected definitions
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode and (withdrawal.changed or (unit is defined and unit.changed))
+
+- name: Verify the selected release before starting the API
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -IB
+      - /opt/glass-commute/release.py
+      - inspect
+  changed_when: false
+  check_mode: false
+  when: commute_action == 'start'
+
+- name: Start snapshot API independently of routing
+  ansible.builtin.systemd_service:
+    name: glass-commute.service
+    state: started
+    enabled: true
+  when: commute_action == 'start'
+
+- name: Check snapshot endpoint without retaining private data
+  ansible.builtin.uri:
+    url: http://127.0.0.1:18081/v1/commutes
+    use_proxy: false
+    follow_redirects: none
+    timeout: 2
+  no_log: true
+  register: health
+  retries: 4
+  delay: 1
+  until: health.status | default(0) == 200
+  when: not ansible_check_mode and (commute_action == 'start' or (commute_action == 'status' and running.stdout == 'active'))

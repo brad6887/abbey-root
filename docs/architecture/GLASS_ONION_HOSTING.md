@@ -259,3 +259,112 @@ tests predate this work. The installed
 It consumes the same local point relay and release location. No application
 change, new listener or upstream client is required. Display automation
 passed scheduled night and morning acceptance on December 26, 2026.
+
+## Commute service
+
+[Operations and recovery](../runbooks/glass-onion-commute.md) are independent
+of frontend release, kiosk and display enrollment. Glass Onion owns the five
+allowlisted Python modules, provider, budget, parser, schedule and wire format.
+Abbey Root owns the runtime entry point, deployment, private installation,
+systemd units and short-lived commissioning. A digest pins both application
+revision and wrapper bytes. Reverify on Rocky and target. Select a retained
+root-owned release under /opt/glass-commute/releases by atomic symlink only
+while stopped. No application dependencies are installed by the role.
+
+The locked glass-commute identity reads root-owned group-readable 0640
+profiles in protected 0750 generations. The service alone writes its 0700
+state directory /var/lib/glass-commute. Persistent counters are outside the
+release tree. Database integrity checks cannot detect deliberate rollback
+to an older valid copy. Reconcile with provider usage after recovery.
+
+The default unit has no credentials or acquisition workers. A strict read-only
+filesystem, private devices and temporary storage, hidden homes, no capabilities,
+loopback IP policy and a single bind allowance limit the snapshot process.
+Four starts per five minutes, 15-second restart delay, 128 MiB memory ceiling.
+The separately authorized routine drop-in permits outbound connections for DNS
+and HTTPS and loads systemd credentials. The fixed host and verified TLS are
+enforced by application code, not an outbound network allowlist. Treat the
+armed process as trusted with the key and writable counters. The transient
+commissioner has no listener. Only approved sanitized summary values cross
+the local boundary. Local processes are trusted on loopback, which does not
+authenticate clients. The exact nginx read route has no dynamic destination,
+browser authorization, request body, cache or route parameters. Provider
+failure cannot block static hosting or the independent NWS handler.
+
+## HERE use and retention review
+
+### Guidance received
+
+Brad relayed HERE's response to his specific household dashboard inquiry.
+This is provider guidance under the applicable agreement. It grants no
+blanket exemption, changes no contract and does not authorize activation.
+HERE described personal and commercial applications within the applicable
+individual free API allowances, mixing with weather, calendar and other
+content, a dedicated application ID, visible attribution wherever results
+appear and temporary caching subject to HTTP headers and storage rules.
+HERE identified restrictions or exclusions for asset tracking, fleet
+optimization, driver hazard alerts, telematics, AI/ML training on outputs
+and vehicle control. Keep all of these out of scope.
+
+Glass Onion is limited to private pre-trip estimates between predetermined
+locations, comparisons with familiar routes and departure guidance. It
+does not track people or vehicles, monitor driving, manage a fleet, direct
+vehicle controls or issue driver safety alerts. Independent weather warnings
+remain separate. The [Base Plan restrictions](https://www.here.com/get-started/pricing/base-plan-restrictions)
+define assets broadly enough to include a person and discuss route
+calculation and optimization. Verify that fixed household comparisons fall
+within the applicable plan before use. Verify the dedicated ID privately
+and reassess any separate client or future application. Local caps are
+safety limits, not evidence of an entitlement or zero charges.
+
+### Application requirements
+
+- **Visible source.** Apply the [HERE Platform Terms](https://legal.here.com/us-en/terms/here-platform-terms)
+  sections 6.4 and 13 and applicable brand guidance. Distinguish the source
+  of route times, comparisons, recommendations and derived reminders from
+  weather or calendar content. Include a readable HERE credit beside results
+  in the strip, feature, personal region, expanded and focused views, and
+  any operator output. Keep marks and copyright notices intact. Confirm
+  required wording, year, ownership statement, links and any logo treatment
+  for text-only use. No precise format was established by the reply.
+  Check [supplier terms and notices](https://legal.here.com/us-en/terms/general-content-supplier-terms-and-notices)
+  for the actual products and territory. Provide applicable end-user terms,
+  notices and conspicuous links, including inline credits where required.
+  A legal page alone cannot satisfy the visible credit requirement.
+- **Private inputs.** Keep independently supplied locations and preferences
+  only with appropriate permission and minimum retention. Document source,
+  rights and deletion for each point. Treat HERE geocodes, snapped access
+  points and derived waypoints as provider results even after transcription.
+  Require separate durable-use rights or replace with independently sourced
+  inputs. Track expiry across old configuration generations, exports and
+  backups. The existing installer does not check provenance or retire old
+  generations. Extend both private schema and browser validation for approved
+  household names without allowing arbitrary provider text. A/B aliases can
+  be retained if preferred.
+- **Transient results.** The Platform Terms' general outside-platform limit
+  of 30 days, subject to exceptions, is not permission to keep results for
+  that long. The Location Services provision on prefetch, storage and caching
+  additionally requires explicit header permission. Apply the strictest
+  applicable rule to derived summaries too. Follow [HTTP caching semantics](https://www.rfc-editor.org/rfc/rfc9111.html).
+  Honor no-store, require validation before reuse for no-cache, and never
+  share private responses through a shared cache. Account for Date, Age,
+  transit time, max-age, applicable s-maxage and Expires. Without clear
+  permission or with conflicting metadata, disallow reuse. Use the earliest
+  deadline across comparisons and local policies. Never restart freshness
+  on a browser read. Withdraw and purge expired results on all layers,
+  including during outages, focus, suppression and background operation.
+- **Current gap.** At 98a3e17 the adapter retains Retry-After but discards
+  freshness directives. The Python service stores summaries in memory and
+  computes expiry from the refresh interval. The tab has a separate memory
+  cache. Hiding expired advice does not guarantee eviction. Downstream
+  no-store prevents HTTP caching there only. Preserve the SQLite separation
+  of counters, timestamps and cooldowns from route results. Keep route data
+  out of logs, browser persistence, accounting and archives.
+- **Acquisition.** The gated wrapper can start independent polling threads
+  with live transport. No additional daemon is needed. The code does not
+  establish permission to prefetch, particularly before a display window,
+  without a viewer or for a future trip. Resolve the planned request pattern
+  before enabling it. A user-requested forecast for immediate review differs
+  from filling a cache for later use. Neither a refresh interval nor an API
+  allowance grants prefetch rights. Keep browser GETs read-only and require
+  explicit authority for commissioning and separate approval for routine use.

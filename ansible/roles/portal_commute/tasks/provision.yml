@@ -1,0 +1,76 @@
+---
+- name: Reject collisions on initial installation
+  ansible.builtin.shell: |
+    set -eu
+    ! getent passwd glass-commute >/dev/null || exit 1
+    ! getent group glass-commute >/dev/null || exit 1
+    for path in /opt/glass-commute /etc/glass-commute /var/lib/glass-commute /etc/systemd/system/glass-commute.service{,.d}; do
+      test ! -e "$path" && test ! -L "$path" || exit 1
+    done
+    test -z "$(ss -Hltn 'sport = :18081')"
+  args:
+    executable: /bin/bash
+  changed_when: false
+  check_mode: false
+  when: not installation.results[0].stat.exists
+
+- name: Create private group
+  ansible.builtin.group:
+    name: glass-commute
+    system: true
+
+- name: Lock dedicated identity without supplementary groups
+  ansible.builtin.user:
+    name: glass-commute
+    group: glass-commute
+    groups: ''
+    system: true
+    home: /nonexistent
+    create_home: false
+    password_lock: true
+    shell: /usr/sbin/nologin
+  when: not ansible_check_mode or installation.results[0].stat.exists
+
+- name: Install management files without touching accounting contents
+  when: not ansible_check_mode or installation.results[0].stat.exists
+  block:
+    - name: Create protected paths
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner | default('root') }}"
+        group: "{{ item.group | default('root') }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /opt/glass-commute, mode: '0755'}
+        - {path: /opt/glass-commute/releases, mode: '0755'}
+        - {path: /etc/glass-commute, group: glass-commute, mode: '0750'}
+        - {path: /etc/glass-commute/private, mode: '0700'}
+        - {path: /var/lib/glass-commute, owner: glass-commute, group: glass-commute, mode: '0700'}
+        - {path: /etc/systemd/system/glass-commute.service.d, mode: '0755'}
+
+    - name: Install release tools and inert gate template
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/opt/glass-commute/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop: [release.py, acquisition.conf, operator.py]
+
+    - name: Install disabled service definition
+      ansible.builtin.copy:
+        src: glass-commute.service
+        dest: /etc/systemd/system/glass-commute.service
+        owner: root
+        group: root
+        mode: '0644'
+      register: unit
+
+    - name: Mark successful preparation
+      ansible.builtin.copy:
+        content: "Abbey commute v1\n"
+        dest: /opt/glass-commute/.managed
+        owner: root
+        group: root
+        mode: '0644'

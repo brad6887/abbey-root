@@ -7,6 +7,7 @@ Generated automatically by Ansible.
 | Playbook | Description |
 |----------|-------------|
 | common.yml | Applies common configuration to baseline_targets. |
+| commute.yml | Manage one explicitly enrolled commute host without granting acquisition. |
 | contributor.yml | No documentation found |
 | display.yml | Manages explicitly enrolled kiosk displays independently of browser startup. |
 | docker.yml | Installs and configures Docker on Docker-capable hosts. |
@@ -45,6 +46,7 @@ Generated automatically by Ansible.
 | labtest | Deploys an Ansible-managed nginx test container. |
 | motd | Manages the message of the day shown after login. |
 | portal | Manages dedicated loopback nginx, the NWS relay and verified local releases. |
+| portal_commute | Installs the independent, default-off commute snapshot service and verifies versioned code. |
 | portal_display | Schedules kiosk monitor power, brightness and warning wake. |
 | portal_kiosk | Configures a dedicated GNOME Wayland session and supervised Firefox Snap. |
 | sensor | Configures Abbey environmental sensor nodes for USB serial sensors. |

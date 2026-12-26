@@ -50,6 +50,7 @@ def targets(tmp):
         "site": [LINUX, docker, app, app, app, {"sites01"}],
         "common": [LINUX], "docker": [docker], "sensors": [{"sensor01"}],
         "portal": [{"glass-onion"}],
+        "commute": [{"glass-onion"}],
         "kiosk": [{"glass-onion"}],
         "display": [{"glass-onion"}],
         "static-sites": [{"sites01"}], "umami": [app],

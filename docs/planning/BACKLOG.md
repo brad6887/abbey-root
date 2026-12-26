@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 199 complete · 258 pending · 457 total
+> **Backlog Status:** 201 complete · 261 pending · 462 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -142,6 +142,11 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Demonstrate fresh alert delivery to both dashboard and display through the shared relay during extended supervised observation. Record source, original age and retry timing.
 - [ ] Evaluate dynamic per-bus OS isolation for abbey-ddc. Verify denial on other adapters and safe rediscovery after renumbering, reconnect and reboot.
 - [x] Retain automated regression cases for DDC arguments and relay peer, age and marker validation.
+- [x] Isolate commute provisioning, release verification and bounded commissioning from portal hosting.
+- [x] Reconcile HERE household guidance with published restrictions and document commissioning blockers.
+- [ ] Verify dedicated application identity, plan scope, supplier notices, text-only attribution and scheduled acquisition permissions.
+- [ ] Review application changes for private aliases, location provenance, visible HERE credits and header-aware result expiry before live use.
+- [ ] Separately authorize commute deployment, bounded commissioning, recovery acceptance and routine acquisition.
 - [x] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
 - [x] Confirm automatic overnight shutdown and morning wake physically, including supervised HDMI and DDC recovery.
 - [ ] Prove critical weather wake through a separately approved controlled simulation.

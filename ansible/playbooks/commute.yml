@@ -1,0 +1,18 @@
+---
+- name: Manage private commute runtime independently of portal releases
+  hosts: commute_targets
+  become: true
+  gather_facts: false
+  vars:
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=yes -o UpdateHostKeys=no"
+  pre_tasks:
+    - name: Require strict checking and explicit singleton enrollment
+      ansible.builtin.assert:
+        that:
+          - lookup('config', 'HOST_KEY_CHECKING') | bool
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname == 'glass-onion'
+          - groups['commute_targets'] == ['glass-onion']
+          - commute_action in ['status','provision','deploy','rollback','start','stop','disable']
+  roles:
+    - portal_commute

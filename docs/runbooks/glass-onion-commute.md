@@ -1,0 +1,235 @@
+# Glass Onion commute service
+
+## Approval boundary
+
+These procedures are for a later authorized installation. No current production
+deployment, key transfer, household installation or live routing is approved.
+HERE responded to the household inquiry. Review the [guidance and unresolved
+requirements](../architecture/GLASS_ONION_HOSTING.md#here-use-and-retention-review)
+before commissioning. The response alone satisfies no approval field.
+The pinned release cannot yet meet the live presentation and retention gates. Keep unattended routing off
+until separately approved. The installed dashboard baseline predates Traffic.
+A compatible dashboard release and its own acceptance are separate requirements.
+
+## Before any real probe
+
+1. Record the applicable plan and terms privately. Verify a dedicated
+   application identity, eligible household use and free allowance headroom.
+   Do not put account identifiers in Git or logs. Resolve any ambiguity over
+   person-related routing, comparisons and scheduled requests with HERE.
+2. Verify the origin and retention permission of each private point, including
+   destination approaches and shaping points. Use independently supplied
+   inputs with rights to keep them. Never promote provider geocodes into
+   permanent profiles on the strength of the inquiry alone.
+3. Review the exact text-only credit and applicable supplier notices. Even
+   the current probe prints derived times and savings without a credit.
+   Require a compliant operator presentation or a specifically permitted
+   validation procedure before a live probe. No recording of route output.
+4. Confirm permitted handling of both legs of a comparison and deletion of
+   results after use. Test the revised path offline. Review a new digest
+   whenever code changes. Only then consider private installation, account
+   reconciliation and a separately authorized single probe.
+
+## Release and provisioning
+
+Review the [ownership model](../architecture/GLASS_ONION_HOSTING.md#commute-service).
+Require clean approved application and automation revisions. Test the service
+and dashboard separately. Build outside both repositories on Ubuntu Dev.
+
+```sh
+umask 077
+rev=98a3e17bd212d3c623f3f2314b1830849856a38d
+test "$(git -C ../glass-onion rev-parse HEAD)" = "$rev" || exit 1
+mkdir -p ~/portal-artifacts
+out=$(mktemp -d "$HOME/portal-artifacts/.build.XXXXXXXX")
+sha=$(python3 -IB ansible/roles/portal_commute/files/release.py build ../glass-onion "$out/bundle") || exit 1
+ln "$out/bundle" "$HOME/portal-artifacts/$sha.commute" || cmp "$out/bundle" "$HOME/portal-artifacts/$sha.commute" || exit 1
+rm "$out/bundle"
+rmdir "$out"
+echo "$rev $sha"
+```
+
+Approve the full revision and SHA-256 independently. The digest includes
+the Abbey runtime wrapper. Changing it requires a new reviewed bundle even
+with the same application revision. On Rocky, in the approved Abbey Root
+checkout, use normal inventory authentication and pinned SSH keys.
+
+```sh
+set -e
+umask 077
+export ANSIBLE_HOST_KEY_CHECKING=True
+rev=98a3e17bd212d3c623f3f2314b1830849856a38d
+read -r -p 'Approved SHA-256: ' sha
+[[ $sha =~ ^[0-9a-f]{64}$ ]]
+mkdir -p ~/portal-artifacts
+tmp=$(mktemp ~/portal-artifacts/.commute.XXXXXXXX)
+trap 'rm -f "$tmp"' EXIT
+scp -o StrictHostKeyChecking=yes -o UpdateHostKeys=no "ubuntu-dev01:portal-artifacts/$sha.commute" "$tmp"
+python3 -IB ansible/roles/portal_commute/files/release.py verify "$tmp" "$rev" "$sha"
+ln "$tmp" ~/portal-artifacts/"$sha.commute" || cmp "$tmp" ~/portal-artifacts/"$sha.commute"
+rm "$tmp"
+trap - EXIT
+cd ansible
+commute() {
+  ansible-playbook playbooks/commute.yml --limit glass-onion -e "commute_action=$1" \
+    -e "commute_revision=$rev" -e "commute_sha256=$sha" "${@:2}"
+}
+commute status --list-hosts
+commute status
+commute provision --check
+```
+
+Verify only one target and no account, directory or port collisions. Review
+each preview before proceeding. First-install check skips user-dependent
+files until directories exist. A new transfer in check mode verifies the
+controller bytes only. For upgrades record the prior digest and revision,
+run disable first, and preserve compatible private configuration versions.
+
+```sh
+commute provision
+commute provision --check
+commute provision
+commute deploy --check
+commute deploy
+commute deploy
+```
+
+Require no changes on repeats. Deployment requires inactive service and no
+routine gate. No automatic startup. If first preparation is interrupted
+before the ownership marker, investigate collisions and reconcile only
+verified role-created files before retrying. Never delete state as cleanup.
+
+## Private installation
+
+On the target use an authenticated administrative console, never browser
+settings, shell arguments containing secrets, playbook variables or logs.
+Use a trusted private transfer under separate authorization. Place files
+as root with mode 0600 under /etc/glass-commute/private (0700). Keep the
+originals, any backups and old generations protected. No key for idle use.
+
+- profiles.json and routing.json follow the application commute examples.
+  Keep provider selector mock. Only the privileged gate selects the real
+  transport. Each ID owns a schedule, approved access point, ordered stops,
+  preferred shaping points and destination options. Choose one arrival for
+  each comparison. Never put real examples in either checkout.
+- Profile 1 (Brad) uses Monday and Tuesday, 07:30 Central departure,
+  08:00 preferred and 08:30 latest. Keep the familiar corridor after the
+  five-minute coffee stop. Both workplace approaches are acceptable.
+  Profile 2 (Suzy) uses weekdays, 07:45 departure, 08:30 required,
+  confirmed familiar approach and no stop. Keep the five-minute savings
+  minimum, toll and TEXpress exclusion for both. Use the existing adaptive
+  schedule and vacation, holiday and remote-day suppressions.
+- Configure only public aliases and corridor labels accepted by both
+  application allowlists. The pinned release allows A/B and Alex/Sam,
+  not arbitrary names. Use A/B for private operation. Exact personal display
+  names require separately approved application changes. Review actual
+  lane evidence before advising either commuter.
+
+Run the following administrative commands only while stopped and disarmed.
+
+```sh
+control() { sudo /usr/bin/python3 -IB /opt/glass-commute/operator.py "$@"; }
+control install
+```
+
+The operator verifies the selected bundle and validates staged files as
+the service identity before switching the private current symlink. Record
+the private configuration digest locally. Retain the previous cfg generation.
+To revert, reinstall both backed-up inputs together and validate again.
+Never copy accounting state into a release or config directory.
+
+From Rocky run `commute start --check`, `commute start` and `commute status`.
+This starts only the disarmed API with no acquisition threads. While idle
+the application returns pending or suppressed rows without advice. Provision
+the [portal](glass-onion.md) separately with portal_action=provision, strict
+checking, explicit limit and check mode first. The changed nginx candidate
+must pass validation before replacement. Expect only dedicated hosting to
+restart for this proxy change. Stop if NWS or unrelated inputs drift.
+
+## Accounting and commissioning
+
+Use `commute disable` on Rocky before any private changes. It stops and
+disables the API, withdraws both approval files and removes the routine
+drop-in. The stop action alone preserves authorization. Check for a running
+commission unit separately. Never overlap operator and Ansible operations.
+
+Only at the very first reconciled clean accounting boundary, after verifying
+actual account consumption, use `control initialize` and confirm RECONCILED.
+It records a root marker before exclusive ledger creation. A missing ledger
+afterward, an interrupted initialization or a damaged database requires
+manual reconciliation. Stop, preserve the files and restore only a verified,
+consistent offline SQLite backup after comparing with account usage. Never
+reinitialize to erase spend. Run `control audit` before proceeding.
+The sample Phase 1 totals matched a unit per success. Count every attempt,
+including failures. Maintain separate 75 daily and 1,000 monthly ceilings
+for requests and units, warn at 75%, and confirm conservative units and
+provider timezone. Do not assume retries are free.
+
+Only after provider clearance and explicit operator approval, install or
+rotate here-api-key locally as a single owner-only regular file using
+atomic replacement while disarmed. Revoke replaced keys at the provider
+under separate authority. Neither a key nor an approval belongs in a bundle.
+Use a private editor to prepare once.json with the following shape,
+substituting the actual digests, matching integer transaction weight, profile
+and eligible future travel date. Use YYYY-MM-DD within seven days.
+
+```json
+{"configuration":"private digest","release":"bundle digest","units":1,
+ "purpose":["probe","1","YYYY-MM-DD"],
+ "approved":["household","credential","licensing","attribution","metering"]}
+```
+
+Run `control probe 1 YYYY-MM-DD` on the target with the selected date
+and confirm PROBE interactively. The operator consumes the approval before
+dispatch and uses a collected transient service with a 30-second lifetime.
+It never starts the API. A weekend can request the upcoming Monday's normal
+departure. The travel date must be eligible. Real wall time governs the
+ledger and Retry-After. Allow up to three reservations including one shared
+timeout retry, at least 15 minutes of profile cooldown, and account-wide
+throttling. No automatic rerun. Compare sanitized results and account deltas
+before proceeding. Check that once.json and the transient unit are gone.
+On interruption stop glass-commute-commission.service if present, remove
+unused approval through disable, review reservations and respect cooldowns.
+
+## Routine authority and recovery
+
+Routine acquisition is a **separate future authorization**. Before arming,
+require a compatible dashboard release, visible credits on every surface,
+verified private inputs, retention tests across expiry, restart and failure,
+and explicit permission for the acquisition pattern. If advance fetching
+is not permitted, leave the poller off and redesign around permitted demand
+without letting browser reads spend transactions. Only after
+commissioning and acceptance prepare routine.json with the same attestations
+and digests but purpose ["serve"]. With the API disabled, use `control arm`
+and explicitly confirm ENABLE-ROUTINE. This installs the reviewed credential
+drop-in and reloads systemd. Inspect it, then separately authorize
+`sudo systemctl enable --now glass-commute.service`. Routine acquisition
+survives reboot until disarmed. No browser or CLI wrapper grants permission.
+
+From Rocky use `commute disable --check` then `commute disable` to withdraw
+authority. Verify inactive service, no credential mount, no gate and no probe.
+To recover code, set rev and sha to the retained prior approved pair,
+run `commute rollback --check` and `commute rollback`, restore compatible
+configuration as needed, audit and restart only the disarmed API. A failed
+first deployment stays stopped. Missing or damaged code requires a verified
+replacement. Never overwrite an existing release or roll back accounting.
+
+## Acceptance checklist
+
+- Check locked non-login user, empty supplementary groups, directory modes,
+  private inputs, sandbox, budget integrity and preserved counters after reboot.
+- Check status, active release, journal, resource use and only loopback 18081.
+  Verify exact GET /api/commutes with no-store, reject queries and writes.
+- Verify API outage leaves dashboard and NWS functional and unchanged.
+  Compare approved listener and process lists. Check read-only requests
+  cause no ledger changes. Rehearse recovery and key rotation.
+- Verify real route shaping, lane exclusions, dwell, attribution and reported
+  usage before unattended authorization. Verify traffic display separately.
+
+## Isolated regression
+
+On Ubuntu Dev run python3 -B tests/test-commute.py and bash tests/commute-sandbox.sh.
+Use tests/commute-http.py with temporary nginx and mime.types paths. In a
+disposable Rocky checkout place the fictional-data-free code bundle at
+sample.commute and run python3 -B tests/commute-controller.py. Never use
+production inventory for fixture execution.

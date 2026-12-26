@@ -1,0 +1,93 @@
+"""Deterministic source allowlist. Never extract paths supplied by an archive."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+NAMES = ('acquisition.py', 'budget.py', 'here.py', 'policy.py', 'service.py')
+ROOT = Path('/opt/glass-commute')
+
+
+def require(value):
+    if not value:
+        raise ValueError('Invalid commute release')
+
+
+def build(app):
+    def git(*args):
+        return subprocess.check_output(['git', '-C', app, *args])
+    require(not git('status', '--porcelain'))
+    revision = git('rev-parse', 'HEAD').decode().strip()
+    files = {n: git('show', revision+':commute/'+n).decode() for n in NAMES}
+    files['runtime.py'] = Path(__file__).with_name('runtime.py').read_text()
+    return json.dumps([revision, files], sort_keys=True, separators=(',', ':')).encode()
+
+
+def verify(body, revision, digest):
+    require(re.fullmatch('[a-f0-9]{40}', revision) and hashlib.sha256(body).hexdigest() == digest)
+    rev, files = json.loads(body)
+    require(rev == revision and set(files) == {*NAMES, 'runtime.py'})
+    for name, source in files.items():
+        compile(source, name, 'exec')
+    return files
+
+
+def switch(root, action, revision, digest, check=False):
+    require(re.fullmatch('[a-f0-9]{64}', digest))
+    release = root/'releases'/digest
+    exists = release.exists()
+    require(not release.is_symlink() and (exists or action == 'deploy'))
+    artifact = release/'bundle' if exists else root/'candidate'
+    body = artifact.read_bytes()
+    files = verify(body, revision, digest)
+    if exists:
+        require(set(p.name for p in release.iterdir()) == {*files, 'bundle'})
+        for name, source in files.items():
+            path = release/name
+            require(not path.is_symlink() and path.read_bytes() == source.encode()
+                    and path.stat().st_uid == os.getuid() and not path.stat().st_mode & 0o022)
+    elif not check:
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            stage = Path(tmp)
+            for name, source in dict(files, bundle=body.decode()).items():
+                (stage/name).write_text(source)
+                (stage/name).chmod(0o644)
+            stage.chmod(0o755)
+            stage.rename(release)
+    current = root/'current'
+    require(not current.exists() or current.is_symlink())
+    if current.is_symlink() and current.readlink() == release:
+        return 'unchanged'
+    if not check:
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            pointer = Path(tmp)/'current'
+            pointer.symlink_to(release)
+            pointer.replace(current)
+    return 'switch'
+
+
+if __name__ == '__main__':
+    action, *args = sys.argv[1:]
+    if action == 'build':
+        app, output = args
+        data = build(app)
+        with open(output, 'xb') as stream:
+            stream.write(data)
+        print(hashlib.sha256(data).hexdigest())
+    elif action == 'inspect':
+        selected = (ROOT/'current').resolve(strict=True)
+        require(selected.parent == ROOT/'releases')
+        rev, _ = json.loads((selected/'bundle').read_bytes())
+        require(switch(ROOT, 'rollback', rev, selected.name, True) == 'unchanged')
+        print(rev, selected.name)
+    elif action == 'verify':
+        path, rev, sha = args
+        verify(Path(path).read_bytes(), rev, sha)
+    else:
+        require(action in ('rollback', 'deploy'))
+        rev, sha, mode = args
+        print(switch(ROOT, action, rev, sha, mode == 'check'))
