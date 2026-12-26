@@ -1,6 +1,6 @@
 # Glass Onion display management
 
-**Glass Onion only. Hardware policy installed and verified after reboot. Sandbox correction accepted. Scheduler disabled pending shared warning acquisition acceptance.** See [hardware access](#hardware-access) before [deployment review](../runbooks/glass-onion-display.md).
+**Glass Onion only. Hardware policy installed and verified after reboot. Sandbox correction accepted. Scheduling active following overnight acceptance.** See [hardware access](#hardware-access) before [deployment review](../runbooks/glass-onion-display.md).
 Only display_targets opts in. No dependence on Firefox, a controller,
 a new listener or an Internet solar service. System sleep remains disabled.
 
@@ -258,9 +258,10 @@ from the latest provider error. No secondary upstream acquisition path.
 ### Post-activation acceptance
 
 After the sandbox correction, hardware succeeded in ten consecutive
-scheduled runs. None verified a weather snapshot. Keep scheduling disabled
-until [shared acquisition](GLASS_ONION_HOSTING.md#shared-alert-acquisition-review)
-is reviewed and both readers have demonstrated timely delivery. Track
+scheduled runs. None verified a weather snapshot. After deploying
+[shared acquisition](GLASS_ONION_HOSTING.md#shared-alert-acquisition-review),
+22 supervised evaluations verified both weather and hardware. Automatic
+sleep and wake passed physical review. Critical wake remains untested. Track
 verified observation time separately from the current evaluation time.
 A healthy process, critical=false or dashboard HTTP 200 cannot establish
 that the display warning consumer received a usable collection.

@@ -254,8 +254,8 @@ Keep the [planned display schedule](../planning/BACKLOG.md#infrastructure)
 separate from browser supervision. The operator previously verified DDC/CI
 brightness reads and writes and a 15-second Mutter PowerSaveMode cycle
 (3 off, 0 awake) without loss of orientation or a signal warning. Those
-tests predate this work. The proposed
+tests predate this work. The installed
 [display controller](GLASS_ONION_DISPLAY.md) runs independently of Firefox.
 It consumes the same local point relay and release location. No application
 change, new listener or upstream client is required. Display automation
-remains undeployed pending access validation and physical acceptance.
+passed scheduled night and morning acceptance on December 26, 2026.

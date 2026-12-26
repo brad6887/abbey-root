@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 196 complete · 256 pending · 452 total
+> **Backlog Status:** 199 complete · 258 pending · 457 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -139,11 +139,16 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Verify Glass Onion seat policy after reboot and login and confirm ten consecutive scheduled hardware evaluations.
 - [ ] Repeat both desktop identities’ effective permission checks after adapter recreation before unattended use.
 - [x] Reproduce alert contention and validate one relay decision stream with independent browser and display timing in isolation.
-- [ ] Demonstrate fresh alert delivery to both dashboard and display through the shared relay during extended supervised observation. Record source, original age and retry timing.
+- [x] Demonstrate fresh alert delivery to both dashboard and display through the shared relay during extended supervised observation. Record source, original age and retry timing.
 - [ ] Evaluate dynamic per-bus OS isolation for abbey-ddc. Verify denial on other adapters and safe rediscovery after renumbering, reconnect and reboot.
 - [x] Retain automated regression cases for DDC arguments and relay peer, age and marker validation.
-- [ ] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
-- [ ] Wake the display for critical weather warnings even during scheduled display-off hours.
+- [x] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
+- [x] Confirm automatic overnight shutdown and morning wake physically, including supervised HDMI and DDC recovery.
+- [ ] Prove critical weather wake through a separately approved controlled simulation.
+- [ ] Refine evening brightness after comparing comfort at 10, 12 and 15.
+- [ ] Investigate the December 25 Glass Onion freeze and review subsequent wireless, ACPI and i915 warnings without assuming causation.
+- [ ] Assess watchdog options and unattended recovery after a host stall.
+- [ ] Investigate the persistent systemd reload indication for the display units.
 - [ ] Check BIOS support for automatic recovery after power restoration and, if supported, verify recovery through dashboard startup.
 - [ ] Evaluate presence detection for Glass Onion display management.
 - [ ] Verify future touchscreen compatibility for the portrait dashboard and kiosk controls.

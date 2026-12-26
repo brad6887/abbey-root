@@ -2,7 +2,9 @@
 
 **Attended procedure only.** Post-reboot permission acceptance passed.
 The corrected sandbox passed ten hardware evaluations. Scheduling was
-disarmed after ten unverified alert checks. Require separate approval for
+disarmed after ten unverified alert checks. Shared acquisition subsequently
+passed supervised review and the schedule is active. The first automatic
+night and morning passed physical review. Require separate approval for future
 [relay changes](glass-onion.md#shared-alert-acquisition-acceptance) and activation.
 Do not enable until restricted permissions have been physically verified. Read the [design](../architecture/GLASS_ONION_DISPLAY.md)
 and [kiosk recovery plan](glass-onion-kiosk.md). Have a local observer,
@@ -177,7 +179,7 @@ Require advancing timestamps, awake control, hardware_ok true, expected
 readback and verified provider health. Stop and disarm on failed control.
 Defer sleep whenever alert status is uncertain or critical. Before any
 sleep test verify an independent, bounded system-level recovery timer.
-Physical observation, wake recovery and override tests remain outstanding.
+The supervised sleep trial and wake recovery passed. Verify expiry separately.
 
 ## Monitoring
 
@@ -189,8 +191,13 @@ target was verified or the sleep request was accepted, never proof of
 physical sleep. On false check the active seat, bus visibility, Mutter,
 monitor discovery and DDC backoff in that order. Check provider_error for
 connection, peer, marker, HTTP status and retry delay, stale Age, invalid
-body or collection. Recheck after the reported delay. Only control or
-provider state transitions and manual actions normally log. Consult status
+body or collection. Recheck after the reported delay. The controller records control
+changes and manual actions. Its provider comparison occurs after acquisition,
+so a weather-only change can pass silently. The relay coalesces identical
+outcomes for up to 15 minutes. For exact verification counts capture each
+snapshot during observation. For historical checks report logged outcomes
+separately from service completions. Correlate short intervals with notice
+timestamps and manager reloads before attributing a trigger. Consult status
 for changing failure details. Record relay.source, HTTP status, age,
 retry delay, acquired, verified (age origin) and updated separately.
 Record relay.reason when present and compare the
@@ -265,13 +272,14 @@ remove or restore an ACL or close existing handles.
 
 ## Physical acceptance
 
-- [ ] Prove sleep and wake on the active kiosk bus with recovery ready.
-  Observe HDMI timing, portrait retention, morning flash and OSD.
+- [x] Prove sleep and wake on the active kiosk bus with recovery ready.
+- [x] Confirm evening dimming, 22:00 display shutdown and 05:00 wake.
+- [ ] Assess morning flash, OSD and evening brightness preferences.
+- [ ] Verify critical wake under separately approved controlled conditions.
 - [ ] Verify hardware readback at 20, 40 and 65 and no duplicate writes.
-- [ ] Confirm solar transitions, 21:00 dimming, 22:00 sleep and 05:00 wake,
-  boot and reconnect recovery with Firefox independent.
+- [ ] Confirm full solar interpolation, boot and reconnect recovery with Firefox independent.
 - [ ] Test override expiry, disable and recovery. Check that administrative
   escape and GDM prevent control of any other desktop.
 - [ ] Verify relay socket identity, shared rate limiting, freshness and
   outages. Keep synthetic warning tests isolated from production.
-- [ ] Record memory, CPU, failed units, production health and SSH continuity.
+- [x] Record memory, CPU, failed units, production health and SSH continuity.

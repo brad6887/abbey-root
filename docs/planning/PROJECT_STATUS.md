@@ -1,6 +1,6 @@
 # Abbey Root Project Status
 
-Last Updated: 2026-12-25
+Last Updated: 2026-12-26
 
 ---
 
@@ -102,11 +102,12 @@ Completed
   display on December 25, 2026. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
   passed physical acceptance including reboot, crash recovery and
   administrative escape. Two supervised reboots passed.
-  [Display management](../runbooks/glass-onion-display.md) is provisioned.
-  Post-reboot ACL checks passed. The corrected sandbox delivered ten
-  consecutive scheduled hardware reads at 65. All ten alert checks
-  returned HTTP 429. Scheduling is disarmed. Shared alert decisions passed isolated tests and await
-  supervised deployment and validation. Physical override, sleep, wake and audio tests remain open.
+  [Display management](../runbooks/glass-onion-display.md) is active after
+  seat verification, shared relay deployment and 22 verified evening runs.
+  Brad accepted overnight shutdown and morning wake on December 26.
+  [Overnight evidence](../session-updates/2026-12-25-glass-onion-display-deployment.md)
+  records recovered relay failures and host warnings. Critical wake, evening
+  tuning, freeze analysis, recovery assessment, reload review and audio remain open.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

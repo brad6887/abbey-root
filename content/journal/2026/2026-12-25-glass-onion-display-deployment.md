@@ -12,7 +12,8 @@ tags:
 
 ## Summary
 
-The controls for following daylight are installed. The schedule is still off.
+The schedule stayed off during initial checks. The display later completed
+its first automatic night and morning cycle.
 
 ## Accomplishments
 
@@ -29,7 +30,13 @@ Ten checks reached the monitor but missed the weather feed. In an
 isolated test we separated the decision to wake the screen from the
 bulletin shown on it. Both could then use the same weather update.
 
+## December 26 follow-up
+
+After the two readers began sharing weather decisions, the evening dimming
+was subtle enough to go unnoticed. The screen went dark at bedtime and
+returned in the morning. Local checks continued while the screen slept.
+
 ## Next Steps
 
-Keep the schedule off until a supervised test confirms that both the
-dashboard and display receive timely warnings.
+Compare evening comfort and test emergency wake under controlled conditions.
+A successful morning wake alone cannot establish warning delivery.

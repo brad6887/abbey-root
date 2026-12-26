@@ -38,8 +38,9 @@ passed physical acceptance. Two supervised reboots confirmed unattended
 startup and service persistence. See the [acceptance evidence](../session-updates/2026-12-25-glass-onion-display.md#kiosk-acceptance).
 Glass Onion is the sole display_targets member. The installed ddcutil
 2.2.5-1 and Intel i915 support the LG on HDMI. [Display policy](../architecture/GLASS_ONION_DISPLAY.md)
-has isolated coverage only. The corrected enable check detected existing raw
-I2C grants. Seat restriction and hardware acceptance remain pending. Audio remains deferred.
+is active following post-reboot seat denial checks. Brad accepted the first
+scheduled night and morning on December 26. See the [deployment record](../session-updates/2026-12-25-glass-onion-display-deployment.md).
+Critical weather wake still requires controlled verification. Audio remains deferred.
 A Yealink SP92 USB speakerphone without the Bluetooth dongle is planned.
 
 Ubuntu was installed December 23, 2026. OS and Snap updates, OpenSSH and

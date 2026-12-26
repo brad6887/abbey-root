@@ -1,6 +1,6 @@
 ---
 title: "Glass Onion — Intelligent Display Management Deployment"
-description: "Installed the display runtime and seat policy with scheduling disabled."
+description: "Provisioned display controls, resolved shared weather acquisition and verified overnight operation."
 date: 2026-12-25
 status: pending
 reviewed: false
@@ -414,6 +414,249 @@ acquisitions per scenario. The original CAP, failure and fairness cases
 still pass. Both sequential browsers accepted a day-old change timestamp
 on a fresh empty response and showed unavailable with the mock relay down.
 
+### Timestamp correction — production observation, December 25, 2026
+
+Ubuntu Dev, GitHub and Rocky matched b365afc. Both checkouts were clean
+before provisioning. Validation included 65 passing Python tests, one
+optional GNOME schema skip, sequential browser checks and isolated Rocky
+lifecycle tests. The pre-change parser, relay and reader matched f3f1ee1.
+Keep that revision and the persisted acquisition deadline for rollback
+under the hosting runbook. No frontend release change was required.
+
+Rocky used strict host keys and an explicit glass-onion limit. Portal
+preview and live each changed two tasks (parser and relay copy, then
+relay restart at 17:20:30 CST, PID 64565 to 73062). Display preview and
+live each changed one task (warnings_feed.py). All three installed hashes
+matched b365afc. Both repeat previews and both repeat live runs changed
+zero tasks. nginx PID 64824 and the new relay PID stayed stable.
+
+The installed reader sampled only inside closed gate windows following
+natural browser acquisitions. All 18 consecutive samples were HTTP 200
+decision results, verified, zero active events, no qualifying warning
+and no error category. Times are CST. Lag is measured at original receipt.
+Age is the HTTP age at observation. The last column is the next permitted
+acquisition deadline. The smallest deadline increment was 60.112 seconds.
+Response completion times vary with transit and are not request starts.
+
+| Observed | Acquired | Collection changed | Lag s | Age s | Gate opens |
+| --- | --- | --- | ---: | ---: | --- |
+| 17:22:12 | 17:21:54.040 | 17:21:18 | 36.040 | 20 | 17:22:53.721 |
+| 17:23:13 | 17:22:54.390 | 17:22:14 | 40.391 | 20 | 17:23:54.049 |
+| 17:24:14 | 17:23:55.503 | 17:22:14 | 101.504 | 21 | 17:24:54.398 |
+| 17:25:13 | 17:24:55.022 | 17:22:14 | 161.022 | 20 | 17:25:54.510 |
+| 17:26:13 | 17:25:55.311 | 17:25:41 | 14.311 | 19 | 17:26:55.025 |
+| 17:27:14 | 17:26:55.830 | 17:26:49 | 6.831 | 20 | 17:27:55.318 |
+| 17:28:14 | 17:27:56.176 | 17:26:49 | 67.176 | 19 | 17:28:55.838 |
+| 17:29:16 | 17:28:57.790 | 17:26:49 | 128.791 | 21 | 17:29:56.185 |
+| 17:30:15 | 17:29:57.424 | 17:29:41 | 16.424 | 20 | 17:30:56.800 |
+| 17:31:15 | 17:30:57.736 | 17:29:41 | 76.736 | 19 | 17:31:57.432 |
+| 17:32:16 | 17:31:58.427 | 17:31:14 | 44.427 | 20 | 17:32:57.742 |
+| 17:33:17 | 17:32:58.721 | 17:31:14 | 104.721 | 20 | 17:33:58.433 |
+| 17:34:17 | 17:33:59.051 | 17:33:38 | 21.052 | 19 | 17:34:58.729 |
+| 17:35:18 | 17:34:59.336 | 17:33:38 | 81.336 | 20 | 17:35:59.057 |
+| 17:36:18 | 17:35:59.686 | 17:35:48 | 11.686 | 20 | 17:36:59.344 |
+| 17:37:18 | 17:37:00.085 | 17:35:48 | 72.086 | 19 | 17:37:59.693 |
+| 17:38:19 | 17:38:01.234 | 17:35:48 | 133.235 | 20 | 17:39:00.092 |
+| 17:39:19 | 17:39:00.564 | 17:35:48 | 192.564 | 20 | 17:40:00.242 |
+
+The extended observation confirmed an unchanged collection beyond 180 s.
+Sampled relay logs for rows 1, 15 and 16 showed ttl_s=5, policy=none
+and header reuse budgets of 3, 4 and 4 seconds. Other rows did not expose
+cache directives. No 429, 502 or genuine provider outage was observed.
+Outage retention and late-wake rejection were tested in isolation only.
+No independent upstream request, synthetic alert or scheduler tick was used.
+
+Final checks confirmed HTTP 200 on 094ab66, both services active and
+enabled on unchanged loopback listeners, masked vendor nginx, runtime
+www-data:www-data mode 0750, Wayland session 1, Firefox 2340, supervisor
+2306 and GDM 1382 unchanged. No failed units. Relay peak memory 26.23 MiB
+and cumulative CPU 3.43 s. Raw I2C denial and ACL digest unchanged.
+Timer disabled, path static, both inactive, no service start and no gate.
+Fresh SSH, Ansible ping and root escalation passed before recovery SSH closed.
+
+### Activation preflight only — December 25, 2026
+
+At b365afc, Rocky confirmed one display target, strict SSH access, root
+escalation, the expected runtime hashes and effective kiosk I2C denial.
+The active Wayland seat and LG display were identified dynamically.
+At 17:45:53 CST the monitor was awake at 65, with solar target 39.
+A gated preflight decision returned HTTP 200, age four seconds and
+no qualifying warning. This was a read-only sample outside the scheduler.
+
+Status changed nothing. Enable check mode passed the guards and predicted
+two changes (gate and timer). Automatic approval review blocked the live
+command before execution. Brad then explicitly chose to leave scheduling
+disarmed at 65. The observer had no new scheduled evaluation to measure.
+No live idempotency, scheduled warning delivery, brightness transition or
+resource acceptance is claimed. The earlier 18 reader samples are separate.
+
+At 17:48:54 CST the restricted reader still measured 65 with Mutter mode 0.
+The inactive policy calculated 38 with the next anchor at 18:28 (25).
+The 22:00 display shutdown cannot run while disarmed. No hardware write
+or recovery action was necessary. The timer was disabled, path static,
+service inactive and gate absent. No timer trigger or service start was
+recorded. Dashboard HTTP 200, both hosting services, Firefox, supervisor
+and administrative access remained healthy with no failed units.
+
+### Supervised activation retry — evening preflight
+
+Brad reauthorized activation and confirmed a visible live dashboard.
+At 20:09 CST Ubuntu Dev, GitHub and Rocky matched b365afc and the explicit
+display limit selected only glass-onion. Both Linux hosts resolved the
+expected IPv4 address but failed neighbor resolution. Rocky SSH and Ansible
+reported no route to host, and direct workstation SSH timed out. A local
+dashboard can continue to run offline. The cause was not established.
+No activation was attempted without verified administration and recovery.
+The offline policy calculation at 20:11 was 18 with shutdown at 22:00.
+This calculation gives no evidence of actual monitor state.
+
+### Incident review after Brad's manual reboot — December 25, Central time
+
+Brad reported a dashboard frozen around 18:40. The previous boot began
+at 14:53:35. Between 18:00 and the last entry there were six Wi-Fi
+beacon losses (last 18:33:53), but no recorded disconnect. The browser
+relay logged a connection failure at 18:00:17 and HTTP 200 at 18:16:25
+and 18:31:31. At 18:39:18 perf reduced its sampling rate after a slow
+interrupt. Both the journal and sysstat end at 18:40:04 after successful
+accounting. The last interval averaged 82.55% CPU idle and 0.04% I/O
+wait. About 5.09 GiB was available with zero swap used or blocked tasks.
+
+No corresponding OOM kill, hung task, GPU reset, storage error, suspend,
+resume, desktop failure, Firefox crash, supervisor restart or production
+service stop was recorded. There is no orderly shutdown sequence. At
+20:16:03 a new boot began. Journald replaced a corrupt or unclean journal.
+Relay and hosting started at 20:16:08–09, kiosk supervision at 20:16:13,
+Wi-Fi activated at 20:16:15 and the browser acquired HTTP 200 at 20:16:17.
+
+The missing ten-minute samples alongside the frozen local clock and failed
+remote access favor a host-wide stall over Wi-Fi or browser failure alone.
+The gap cannot establish the trigger or exact failure time. The scheduler
+was disarmed during the incident. No corrective action taken in this review.
+
+### Supervised activation — December 25, 2026 CST
+
+After verifying access, the hardware guard and a fresh decision, started
+read-only observation before enabling b365afc from Rocky for glass-onion
+alone. Check and apply each reported two changes (gate and timer). Status,
+repeat check and repeat enable reported zero. Timer and dependent path
+active from 20:19:58. Preflight brightness 65. No manual overrides.
+
+All 22 journal completions matched timer triggers. Every row had hardware_ok
+true, awake control, Mutter 0, verified decision HTTP 200, no diagnostic
+error and no critical warning. No notice modification or path-triggered run.
+At 20:21:22 the extra timer trigger followed a snapd-requested systemd
+reload by three seconds. Other gaps were 60–61 seconds. NeedDaemonReload
+reported yes despite matching loaded timing and sandbox properties. No
+manual reload. Check unit drift separately. Successive relay gate deadlines
+advanced 60.27–60.99 seconds. No additional upstream polling. Mean elapsed
+829 ms, CPU 288 ms, maximum peak 14.91 MiB. Lag measured at acquisition.
+
+| Evaluation | Scheduled/target/read | Acquired | Collection lag s | HTTP age s | Wall ms | CPU ms | MiB |
+|---|---|---|---:|---:|---:|---:|---:|
+| 20:20:02 | 18/18/18 | 20:19:19.599 | 74 | 44 | 1767 | 467 | 14.63 |
+| 20:21:03 | 18/18/18 | 20:20:19.906 | 134 | 45 | 693 | 271 | 14.41 |
+| 20:21:22 | 18/18/18 | 20:21:20.302 | 194 | 3 | 651 | 207 | 14.64 |
+| 20:22:23 | 18/18/18 | 20:22:21.636 | 256 | 3 | 680 | 259 | 14.86 |
+| 20:23:24 | 17/17/17 | 20:23:21.029 | 49 | 5 | 1745 | 453 | 14.88 |
+| 20:24:24 | 17/17/17 | 20:24:21.365 | 109 | 4 | 649 | 234 | 14.56 |
+| 20:25:25 | 17/17/17 | 20:25:22.124 | 25 | 5 | 719 | 290 | 14.43 |
+| 20:26:26 | 17/17/17 | 20:26:22.706 | 5 | 5 | 695 | 278 | 14.45 |
+| 20:27:27 | 17/17/17 | 20:27:23.060 | 65 | 5 | 678 | 262 | 14.59 |
+| 20:28:28 | 17/17/17 | 20:28:23.344 | 35 | 6 | 690 | 264 | 14.59 |
+| 20:29:29 | 17/17/17 | 20:29:23.658 | 96 | 7 | 688 | 267 | 14.55 |
+| 20:30:30 | 17/17/17 | 20:30:24.170 | 24 | 7 | 686 | 265 | 14.64 |
+| 20:31:31 | 17/17/17 | 20:31:24.921 | 7 | 8 | 691 | 265 | 14.41 |
+| 20:32:32 | 17/17/17 | 20:32:25.193 | 43 | 8 | 682 | 264 | 14.46 |
+| 20:33:33 | 17/17/17 | 20:33:25.465 | 103 | 9 | 679 | 263 | 14.68 |
+| 20:34:34 | 17/17/17 | 20:34:26.039 | 47 | 10 | 687 | 263 | 14.66 |
+| 20:35:35 | 17/17/17 | 20:35:26.449 | 59 | 10 | 672 | 256 | 14.91 |
+| 20:36:36 | 17/17/17 | 20:36:26.806 | 34 | 11 | 688 | 263 | 14.52 |
+| 20:37:37 | 17/17/17 | 20:37:27.185 | 94 | 11 | 695 | 276 | 14.36 |
+| 20:38:38 | 16/16/16 | 20:38:27.463 | 3 | 12 | 1736 | 442 | 14.64 |
+| 20:39:39 | 16/16/16 | 20:39:28.449 | 60 | 12 | 676 | 261 | 14.71 |
+| 20:40:40 | 16/16/16 | 20:40:29.053 | 56 | 12 | 684 | 262 | 14.71 |
+
+Independent readback at 20:40:50 confirmed 16, awake. Next anchor 21:00
+at 15, off at 22:00. SSH and Ansible elevation worked, eight adapter ACLs
+unchanged, dashboard HTTP 200, no failed units. Wayland session, supervisor,
+Firefox, GDM, nginx and relay retained their post-reboot identities.
+
+### Supervised monitor sleep and recovery — December 25, Central time
+
+Brad accepted the earlier gradual evening transitions. Before sleep the
+LG panel read 15, Mutter reported 0 and weather was verified without a
+critical warning. Confirmed a separate 95-second transient system timer
+waiting to restore automatic control during the scheduled awake period.
+
+At 20:56:38 the controller applied a temporary sleep override. Mutter
+reported 3 at 0, 15, 30, 45 and 59 seconds. The scheduler ran successfully
+at 20:56:56. Weather stayed verified with critical priority intact. At
+20:57:38 the managed auto command cleared the override and requested wake.
+By 20:57:43 Mutter reported 0, monitor discovery succeeded and restricted
+DDC readback matched the scheduled 15. HDMI reported connected. Stopped
+the unused fallback timer at 20:57:53 and verified no transient units
+remained. The 20:57:57 scheduled evaluation confirmed 15 and verified
+weather HTTP 200 without a manual override.
+
+The same Wayland session, Firefox, supervisor, hosting and relay processes
+remained active. Dashboard HTTP 200, no failed units. Timer and path remain
+active for the overnight schedule. Brad confirmed the monitor went
+completely dark without a no-signal warning and returned to the dashboard
+in the correct portrait orientation. The supervised test passed physical review.
+
+### Overnight acceptance — December 25–26, 2026, America/Chicago
+
+**Physical acceptance.** Brad confirmed automatic shutdown and morning wake
+on the mounted display. He had already accepted gradual evening dimming and
+the controlled 60-second test. He preferred 12 to 16 and also compared 10
+with higher brightness. The temporary trials ended in automatic mode.
+No new evening level has been selected or installed.
+
+**Read-only evidence.** Rocky inspected 21:00 through 06:49:30 CST.
+The same boot began at 20:16:03, following the previous boot's last
+record at 18:40:04. No further boot, suspend, OOM kill, GPU reset, storage
+error or comparable stall appeared. The controller finished 586 of 586
+starts with a maximum start gap of 61.005 seconds and mean elapsed time of
+607 ms. Of those, 417 finished between 22:00 and 05:00. Sleep started at
+22:00:10 and logged sleep requested verified at 22:00:13. Wake started at
+05:00:14 and logged awake verified at 05:00:21.
+
+The controller record at 06:49:08 showed verified HTTP 200, age one
+second, no critical warning, no override and hardware 35 matching target.
+HDMI was connected. At 06:51:24 the restricted read confirmed the LG at 35
+with Mutter 0. Replaying the installed solar policy gives 20 at 05:00,
+24 at 05:30, 28 at 06:00, 32 at 06:30 and 35 at 06:49, then 40 at 07:30
+and 65 at 08:30. These are calculated values, not archived DDC samples.
+
+The relay recorded 41 display decision successes and three errors, plus
+41 browser acquisitions and two errors. At 21:39 the browser rejected an
+eight-second-old response with a five-second lifetime. The display received
+the cached 502 at 21:39:37. Both recovered at 21:40:02. At 06:00:44 a
+connection failure returned 503 to both. A local 429 at 06:01:38 requested
+one second of backoff. Both succeeded at 06:01:45. Failures leave weather
+unverified. No all-clear inferred. Relay logging coalesces identical outcomes
+for 900 seconds. The controller compares provider state after acquisition
+and overwrites the last snapshot. Exact per-tick verification totals cannot
+be reconstructed. The two short gaps (25 and 7 seconds) coincide with
+recovery, consistent with path activation. The notice mtime was 06:01:45.
+No trigger identity audit or evidence of a critical weather wake.
+
+Hosting, relay, GDM, supervisor and Firefox retained their evening PIDs.
+Seat 0 remained in the same kiosk Wayland session. Dashboard HTTP 200,
+no failed units, no service restarts observed. Uptime 10 h 33 min. Latest
+evaluation CPU 449 ms, peak 14.49 MiB. Host available memory 5123 MiB,
+swap unused. Sysstat averaged 93.23% idle before midnight and 95.11% after.
+The display timer, service and path still reported NeedDaemonReload=yes.
+
+Review 93 beacon-loss events, a Realtek power-mode warning at 01:38:42
+and reauthentication at 03:18:23–24 without a logged disconnect. Intel
+hotplug workqueue warnings occurred overnight and near wake. ACPI reported
+an unresolved firmware symbol at 05:00:16. One i915 pipe A atomic update
+failed at 06:20:53. These observations do not establish the cause of the
+earlier freeze. No remediation, hardware writes or extra provider polling. A follow-up at
+06:53:37 confirmed verified weather, scheduled and measured 35 and zero
+failed units.
+
 ## Lessons Learned
 
 Installation does not revoke active seat ACLs. The controller must keep
@@ -421,14 +664,10 @@ the timer disarmed until effective denial is independently established.
 
 ## Next Steps
 
-Keep scheduling disabled. Review the timestamp correction, then separately
-authorize reprovisioning and natural-cycle observation before activation.
-After separate deployment approval verify both clients in a supervised
-ten-cycle test and a longer observation window. Check cold starts,
-notification delivery, timing drift, loss of connectivity and recovery.
-Brightness changes, sleep, wake and physical acceptance remain pending.
+Review controlled critical weather wake, evening brightness, cold starts,
+outage recovery, the previous freeze, watchdog options and the reload indication.
 
 ## Notes
 
-The shared relay and display consumer are installed. Scheduling remains disarmed.
-No manual hardware requests other than permitted readback.
+Automatic scheduling remains enabled. Temporary brightness comparisons
+and the sleep override ended without permanent schedule changes.
