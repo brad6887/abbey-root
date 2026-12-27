@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
 import time
 import unittest
 from unittest.mock import patch
@@ -16,6 +17,18 @@ spec.loader.exec_module(op)
 
 
 class Calendar(unittest.TestCase):
+    def test_operator_import_isolation(self):
+        # Without site preloading, operator.py can shadow stdlib operator.
+        tasks = (FILES.parent / 'tasks/main.yml').read_text()
+        self.assertIn('- /usr/bin/python3\n      - -IB\n      - "{{ calendar_base }}/operator.py"', tasks)
+        self.assertIn('/usr/bin/python3 -IB /opt/glass-calendar/operator.py health', tasks)
+        result = subprocess.run(['/usr/bin/python3', '-IB', '-S', FILES / 'operator.py'],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(result.stderr.strip(),
+                         'Calendar check failed. Inspect service state and protected file modes.')
+
     def test_health(self):
         with patch.object(op.http.client, 'HTTPConnection') as client:
             response = client.return_value.getresponse.return_value

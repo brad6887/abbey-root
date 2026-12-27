@@ -43,6 +43,7 @@
   ansible.builtin.command:
     argv:
       - /usr/bin/python3
+      - -IB
       - "{{ calendar_base }}/operator.py"
       - check
       - "{{ calendar_generation if calendar_action == 'configure' else 'current' }}"
@@ -75,7 +76,7 @@
   when: calendar_action == 'status'
 
 - name: Report only health and age from the passive proxy
-  ansible.builtin.command: /usr/bin/python3 /opt/glass-calendar/operator.py health
+  ansible.builtin.command: /usr/bin/python3 -IB /opt/glass-calendar/operator.py health
   register: calendar_health
   changed_when: false
   check_mode: false
