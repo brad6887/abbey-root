@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 203 complete · 261 pending · 464 total
+> **Backlog Status:** 206 complete · 261 pending · 467 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -144,11 +144,14 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Retain automated regression cases for DDC arguments and relay peer, age and marker validation.
 - [x] Isolate commute provisioning, release verification and bounded commissioning from portal hosting.
 - [x] Reconcile HERE household guidance with published restrictions and document commissioning blockers.
-- [ ] Verify dedicated application identity, plan scope, supplier notices, text-only attribution and scheduled acquisition permissions.
-- [ ] Upgrade the disarmed commute runtime for shared intersection shaping and verify protected private setup before commissioning.
+- [x] Verify dedicated application identity and record the owner’s authorization and provider guidance for the household scope.
+- [x] Upgrade the commute runtime and verify protected private setup and accounting reconciliation.
 - [x] Review application changes for private aliases, location provenance, visible HERE credits and header-aware result expiry before live use.
 - [x] Exercise single-ledger staged commissioning in isolation with expiring consent and dated reconciliation.
-- [ ] Separately authorize bounded commissioning, recovery acceptance and routine acquisition after private setup.
+- [x] Complete bounded commissioning and separately authorize routine acquisition after private setup.
+- [ ] Review [December 28 operational evidence](../session-updates/2026-12-27-commute-corridors.md#monday-evidence-and-recovery), including budget deltas, recovery, expiry and attribution.
+- [ ] Verify recovery of the armed commute service and protected ledger without replacing accounting history.
+- [ ] Plan [voice service operations](../architecture/GLASS_ONION_HOSTING.md#future-voice-service) after application licensing and hardware review.
 - [x] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
 - [x] Confirm automatic overnight shutdown and morning wake physically, including supervised HDMI and DDC recovery.
 - [ ] Prove critical weather wake through a separately approved controlled simulation.

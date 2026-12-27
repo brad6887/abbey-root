@@ -2,14 +2,17 @@
 
 ## Approval boundary
 
-These procedures are for a later authorized installation. No current production
-deployment, key transfer, household installation or live routing is approved.
-HERE responded to the household inquiry. Review the [guidance and unresolved
-requirements](../architecture/GLASS_ONION_HOSTING.md#here-use-and-retention-review)
-before commissioning. The response alone satisfies no approval field.
-The paired release implements credit and expiry. Provider clearance remains open. Keep unattended routing off
-until separately approved. The installed dashboard baseline predates Traffic.
-A compatible dashboard release and its own acceptance are separate requirements.
+The [household activation record](../session-updates/2026-12-27-commute-corridors.md#household-acceptance-and-routine-activation)
+documents the installed service, completed commissioning and separate
+routine authorization. Presentation is enabled. Review the one-time
+Monday observation separately. Do not repeat first-install steps, issue
+a probe or reinitialize accounting to verify an existing installation.
+
+Follow [routine recovery](#routine-authority-and-recovery) for withdrawal.
+A recovery, replacement or change of scope requires its own authorization.
+Keep earlier phase holds as history and apply the [later household policy](#household-routing-after-provider-correspondence)
+within the approved scope. Review [provider requirements](../architecture/GLASS_ONION_HOSTING.md#here-use-and-retention-review)
+when scope or terms change.
 
 ## Before any real probe
 
@@ -271,7 +274,7 @@ separate sessions. Do not grant both when only one is needed.
 
 ## Routine authority and recovery
 
-Routine acquisition is a **separate future authorization**. Before arming,
+Routine acquisition requires **separate authorization**. Before arming,
 require a compatible dashboard release, visible credits on every surface,
 verified private inputs, retention tests across expiry, restart and failure,
 and explicit permission for the acquisition pattern. If advance fetching
@@ -510,7 +513,7 @@ separate acceptance. The old runtime remains rollback-only.
 
 ### Phase 9D retention decision before routine operation
 
-Leave acquisition disabled and retain the disarmed snapshot service.
+Historical hold, superseded for this household by the [later correspondence](#household-routing-after-provider-correspondence). At this stage the service stayed disarmed.
 The Phase 9C single observation is sufficient to reject a local TTL
 under [HERE Location Services Exhibit 2 section 1.3](https://legal.here.com/us-en/terms/here-platform-terms).
 No diagnostic retry is needed. A header-only HTTP success without
@@ -567,7 +570,7 @@ requiring the existing toll and managed lane screens. This does not prove
 physical entrance suitability or every turn. Stop on a rejected preferred
 route. Omit unsafe or unmatched comparisons. Verify the ledger before
 and after each session and remove authority before restoring idle service.
-Routine authorization remains separate and disabled.
+Commissioning never grants routine authority. New installations default to disarmed.
 
 ### Fixed response variation for household routing
 

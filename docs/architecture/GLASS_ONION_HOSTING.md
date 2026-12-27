@@ -248,9 +248,9 @@ before requesting logout. No current GNOME binding matched the chord.
 [Firefox's Web Console](https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly)
 uses Ctrl+Shift+K without Alt. Brad verified exit and authenticated re-entry.
 
-### Future display policy
+### Display policy
 
-Keep the [planned display schedule](../planning/BACKLOG.md#infrastructure)
+Keep the [active display schedule](../planning/BACKLOG.md#infrastructure)
 separate from browser supervision. The operator previously verified DDC/CI
 brightness reads and writes and a 15-second Mutter PowerSaveMode cycle
 (3 off, 0 awake) without loss of orientation or a signal warning. Those
@@ -263,7 +263,7 @@ passed scheduled night and morning acceptance on December 26, 2026.
 ## Commute service
 
 [Operations and recovery](../runbooks/glass-onion-commute.md) are independent
-of frontend release, kiosk and display enrollment. Glass Onion owns the five
+of frontend release, kiosk and display enrollment. Glass Onion owns the six
 allowlisted Python modules, provider, budget, parser, schedule and wire format.
 Abbey Root owns the runtime entry point, deployment, private installation,
 systemd units and short-lived commissioning. A digest pins both application
@@ -291,7 +291,20 @@ authenticate clients. The exact nginx read route has no dynamic destination,
 browser authorization, request body, cache or route parameters. Provider
 failure cannot block static hosting or the independent NWS handler.
 
+## Future voice service
+
+Glass Onion owns synthesis code, model selection and presentation. After
+rights review, physical acceptance and separate deployment authorization,
+Abbey Root would own host selection, service identity, pinned installation,
+protected configuration, audio device permissions, resource limits, health
+checks, upgrades and rollback. Keep voice failure independent of kiosk,
+weather and display management. No production speech service is installed.
+
 ## HERE use and retention review
+
+The following records the earlier deployment review. For the accepted
+household scope and current expiry policy see the [subsequent guidance](../runbooks/glass-onion-commute.md#household-routing-after-provider-correspondence).
+The owner’s decision does not establish broader provider permissions.
 
 ### Guidance received
 

@@ -5,8 +5,10 @@ under the desk with an active Ubuntu graphical session. The independent applicat
 serves the dashboard, weather and visual alerts locally. Firefox runs in kiosk mode.
 Open [the production display](http://127.0.0.1:8080/) in Firefox on this host.
 
-Calendar, tasks, lab health, plant monitoring,
-recipes, timers, photo display and voice and music integrations remain planned.
+[Commute operations](../runbooks/glass-onion-commute.md) are enabled on the
+appliance with protected household configuration. The application repository
+owns feature plans and presentation preferences. [Physical voice integration](../architecture/GLASS_ONION_HOSTING.md#future-voice-service)
+has not been accepted or deployed.
 
 Only this portal is in `portal_deployment_targets`. See the
 [hosting architecture](../architecture/GLASS_ONION_HOSTING.md) and

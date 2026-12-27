@@ -1,6 +1,6 @@
 # Abbey Root Project Status
 
-Last Updated: 2026-12-26
+Last Updated: 2026-12-27
 
 ---
 
@@ -97,8 +97,7 @@ Completed
 - Linux virtual machines deployed.
 - VM templates established.
 - Infrastructure managed through Git and Ansible.
-- [Glass Onion](../reference/GLASS_ONION.md) serves its first production
-  release locally. Automated checks passed and Brad accepted the production
+- [Glass Onion](../reference/GLASS_ONION.md) serves the production dashboard locally. Automated checks passed and Brad accepted the production
   display on December 25, 2026. [Kiosk automation](../runbooks/glass-onion-kiosk.md)
   passed physical acceptance including reboot, crash recovery and
   administrative escape. Two supervised reboots passed.
@@ -108,7 +107,11 @@ Completed
   [Overnight evidence](../session-updates/2026-12-25-glass-onion-display-deployment.md)
   records recovered relay failures and host warnings. Critical wake, evening
   tuning, freeze analysis, recovery assessment, reload review and audio remain open.
-- [Commute deployment](../runbooks/glass-onion-commute.md) includes isolated [appliance commissioning](../architecture/GLASS_ONION_HOSTING.md#appliance-only-commissioning) and protected address resolution. Phase 7 is deployed and visually accepted with acquisition disabled. Private configuration awaits the Phase 8 junction runtime upgrade. HERE replied to the household inquiry. [Application and terms review](../architecture/GLASS_ONION_HOSTING.md#here-use-and-retention-review) identifies remaining live-use gates.
+- [Commute operations](../runbooks/glass-onion-commute.md) manage the deployed
+  service, protected configuration, credential delivery and appliance ledger.
+  Both profiles passed commissioning. Routine acquisition and physical
+  dashboard presentation are enabled. Review the [December 28 observation](../session-updates/2026-12-27-commute-corridors.md#monday-evidence-and-recovery)
+  after the window closes. No scheduled results have been accepted yet.
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.
