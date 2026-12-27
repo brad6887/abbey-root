@@ -1,6 +1,6 @@
 """Appliance-only commissioning. No provider data in the accounting journal."""
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime, formatdate
 import re
 import sqlite3
@@ -247,3 +247,53 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
             for key in list(resolver.cache):
                 resolver.evict(key)
         emit(balance(path,cfg,int(clock())))
+
+
+def landmark(cap, limits, path, digest, release, grant, confirm, clock=time.time):
+    """Fixed public retention diagnostic. No profile, route or provider body input."""
+    fields(grant, 'configuration release issued expires token purpose attempts approved')
+    require(grant['configuration'] == digest and grant['release'] == release)
+    require(grant['purpose'] == 'landmark-v1' and number(grant['attempts'], 1, 1) == 1)
+    require(grant['approved'] == ['public-landmarks', 'dedicated-app-and-key', 'entitlement',
+                                  'metering', 'http-expiry', 'headers-only', 'one-shot'])
+    now = int(clock())
+    issued = number(grant['issued'], 1, now)
+    end = number(grant['expires'], now+1, issued+30)
+    deadline = time.monotonic() + end-clock()
+
+    def valid():
+        require(now <= clock() < end and time.monotonic() < deadline)
+
+    claim(path, grant['token'], now)
+    confirm('SEND-ONE')
+    valid()
+    quota = budget.reserve(path, cap, int(clock()), limits['units'],
+                           product='time_aware', limits={'time_aware': limits})
+    if quota not in ('ok', 'warning'):
+        return dict(status=quota)
+    valid()
+    sent = clock()
+    # Stockyards to Water Gardens. Never construct parameters from a grant.
+    params = [('transportMode', 'car'), ('origin', '32.79028,-97.34611'),
+              ('destination', '32.74778,-97.32667'), ('departureTime', datetime.fromtimestamp(sent, timezone.utc).isoformat()),
+              ('avoid[features]', 'tollRoad'), ('alternatives', '0'), ('return', 'summary')]
+    try:
+        status, headers, _ = here.request('time_aware', params, headers_only=True)
+    except Exception:
+        return dict(status='transport-failure')
+    received = clock()
+    if status in (429, 503):
+        until = int(received)+900
+        for key, value in headers:
+            if key.lower() == 'retry-after':
+                try:
+                    retry = (int(received)+int(value)+1 if value.isdecimal()
+                             else int(parsedate_to_datetime(value).timestamp())+1)
+                    until = max(until, retry)
+                except (ValueError, OverflowError, TypeError):
+                    pass
+        budget.pause(path, min(until, 10**11))
+    result = diagnostic('time_aware', status, headers, sent, received)
+    result.update(etagPresent=any(k.lower() == 'etag' for k, _ in headers),
+                  status='headers' if status == 200 else 'http-error')
+    return result

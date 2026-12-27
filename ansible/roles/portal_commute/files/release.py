@@ -15,7 +15,8 @@ PREVIOUS_HASH = '8716c4f8518740a84cdc0f865fedd7fd3c8a1180067afa6c2bf18ab2f495a2a
 PHASE6B = '2385396c6e07ea159a8a7089298cbf451ccda258341ef24338c993a9118a4272'
 PHASE7 = '05ebc7ceb5b9a11eabcbb41bd7bef01bcfa850dea2cfbc1bc972f08b408521f6'
 PHASE8 = 'b590b588e08738c90a8fdc704c016c23616fd0af521a84a7cd1e454750d40d10'
-MODULES = '7abb7c1756fb45fb209a8e3a7f138f21b084fcf924ee8254b3e5d48f77d0d779'
+MODULES = 'f2c7feafa4bd6e03ca276ecceb4661f414ab9c0566fe7eae3e27817c807d5fd4'
+PHASE9A = '7abb7c1756fb45fb209a8e3a7f138f21b084fcf924ee8254b3e5d48f77d0d779'
 ROOT = Path('/opt/glass-commute')
 
 
@@ -36,7 +37,7 @@ def compatible(files, retained=False):
     digest = hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest()
     allowed = {PREVIOUS_HASH} if previous else {PHASE6B} if legacy else {MODULES}
     if retained and not legacy:
-        allowed.update((PHASE7, PHASE8))
+        allowed.update((PHASE7, PHASE8, PHASE9A))
     require(digest in allowed)
     version = '6' if previous else '6B' if legacy else 'appliance'
     require(files['runtime.py'].startswith('# commute-contract: '+version+'\n'))

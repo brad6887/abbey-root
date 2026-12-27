@@ -168,6 +168,72 @@ class Deployment(unittest.TestCase):
         self.assertEqual(sum(e.get('match')=='exact intersection' for e in self.events),1)
         self.assertNotIn('Sampleville',json.dumps(self.events))
 
+    def landmark(self, **changes):
+        now=int(self.clock)
+        if not hasattr(self, 'seeded'):
+            runtime.commissioning.reconcile(self.path,self.cfg,now)
+            self.seeded=True
+        grant=dict(configuration='fixture',release=SHA,issued=now,expires=now+30,
+                   token='a'*32,purpose='landmark-v1',attempts=1,approved=[
+                   'public-landmarks','dedicated-app-and-key','entitlement','metering',
+                   'http-expiry','headers-only','one-shot'])
+        grant.update(changes)
+        return runtime.commissioning.landmark(self.cfg['budget'],
+            here_preview.addresses()['products']['time_aware'],self.path,'fixture',SHA,
+            grant,lambda word:self.assertEqual(word,'SEND-ONE'),lambda:self.clock)
+
+    def test_landmark_guard_and_replay(self):
+        from email.utils import formatdate
+        headers=[('Date',formatdate(self.clock,usegmt=True)),('Age','30'),
+                 ('Cache-Control','public, max-age=90'),('ETag','forbidden-value')]
+        with patch.object(runtime.here,'request',return_value=(200,headers,b'')) as send:
+            for change in [dict(attempts=2),dict(attempts=True),dict(expires=int(self.clock)),
+                           dict(release='wrong'),dict(configuration='wrong'),dict(purpose='probe'),
+                           dict(approved=[]),dict(origin='override')]:
+                with self.assertRaises(ValueError):
+                    self.landmark(**change)
+            send.assert_not_called()
+            result=self.landmark()
+            self.assertEqual(result['reuseSeconds'],60)
+            self.assertTrue(result['etagPresent'])
+            self.assertNotIn('forbidden-value',json.dumps(result))
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.landmark()
+            send.assert_called_once()
+
+    def test_landmark_throttle(self):
+        with patch.object(runtime.here,'request',return_value=(429,[('Retry-After','1800')],b'')) as send:
+            self.assertEqual(self.landmark()['reuseSeconds'],0)
+            self.clock+=1000
+            self.assertEqual(self.landmark(token='b'*32)['status'],'cooldown')
+            send.assert_called_once()
+
+    def test_landmark_failure_no_retry(self):
+        with patch.object(runtime.here,'request',side_effect=TimeoutError('private-value')) as send:
+            self.assertEqual(self.landmark(),dict(status='transport-failure'))
+            send.assert_called_once()
+            totals=runtime.commissioning.balance(self.path,self.cfg,int(self.clock))
+            self.assertEqual(totals['used']['daily'],38)
+            self.assertEqual(totals['products']['time_aware']['daily'],28)
+
+    def test_landmark_exhaustion(self):
+        self.cfg['budget']['daily']=37
+        with patch.object(runtime.here,'request') as send:
+            self.assertEqual(self.landmark()['status'],'exhausted')
+            send.assert_not_called()
+
+    def test_phase9a_recovery(self):
+        old={name:subprocess.check_output(['git','-C',APP,'show','95bf2ed:commute/'+name],text=True)
+             for name in release.NAMES}
+        for name in ('runtime.py','commissioning.py'):
+            old[name]=subprocess.check_output(['git','-C',ROOT,'show',
+                '35b6cff:ansible/roles/portal_commute/files/'+name],text=True)
+        payload=json.dumps([REV,old]).encode()
+        digest=hashlib.sha256(payload).hexdigest()
+        with self.assertRaises(ValueError):
+            release.verify(payload,REV,digest)
+        self.assertEqual(release.verify(payload,REV,digest,retained=True),old)
+
     def test_phase8_recovery(self):
         old={name:subprocess.check_output(['git','-C',APP,'show','58591b5:commute/'+name],text=True)
              for name in release.NAMES}
@@ -423,6 +489,9 @@ class Deployment(unittest.TestCase):
             ctx.enter_context(patch.dict(os.environ,dict(CREDENTIALS_DIRECTORY=str(self.root),
                 COMMUTE_ACQUIRE='approved'),clear=True))
             ctx.enter_context(patch.object(runtime.here,'exchange',self.exchange))
+            ctx.enter_context(patch.multiple(runtime, COMMISSION_DIRECTORY=self.root, ROUTINE_DIRECTORY=self.root))
+            ctx.enter_context(patch.object(runtime.here,'appliance_key',return_value=self.root/'here-api-key'))
+            ctx.enter_context(patch.object(runtime.here,'delivered',side_effect=runtime.here.private))
             serve=ctx.enter_context(patch.object(runtime,'serve'))
             output=ctx.enter_context(patch('builtins.print'))
             if routine:
@@ -458,7 +527,8 @@ class Deployment(unittest.TestCase):
 
     def test_separation(self):
         for routine in (True,False):
-            with self.assertRaises(ValueError):
+            with self.assertRaises(FileNotFoundError):
+                # The delivered file is required even when HOME contains a fallback.
                 self.invoke(routine,missing=True)
             with self.assertRaises(ValueError):
                 self.invoke(routine,wrong=True)

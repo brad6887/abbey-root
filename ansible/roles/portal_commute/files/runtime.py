@@ -5,7 +5,6 @@ import json
 import os
 import sqlite3
 import sys
-import tempfile
 import time
 from contextlib import closing
 from datetime import date, datetime
@@ -23,6 +22,7 @@ from acquisition import Limited, Restricted
 from policy import require
 
 ROOT = Path('/etc/glass-commute/current')
+ROUTINE_DIRECTORY = Path('/run/credentials/glass-commute.service')
 COMMISSION_DIRECTORY = Path('/run/credentials/glass-commute-commission.service')
 LEDGER = Path('/var/lib/glass-commute/account.sqlite')
 CAPS = dict(daily=75, monthly=1000, daily_units=75, monthly_units=1000, warn_percent=75)
@@ -186,26 +186,38 @@ def main(action, *args):
     if action == 'audit':
         print(json.dumps(summary))
         return
+    require(action in ('stage', 'landmark', 'probe', 'serve'))
+    checkpoint('credential-directory')
+    directory = Path(os.environ['CREDENTIALS_DIRECTORY'])
+    require(directory == (ROUTINE_DIRECTORY if action == 'serve' else COMMISSION_DIRECTORY))
+    checkpoint('approval-delivery')
+    approval = json.loads(here.delivered(directory/'approval'))
+    checkpoint('key-delivery')
+    here.delivered(here.appliance_key())
+
+    def confirm(word):
+        require(input('Confirm '+word+': ')==word)
+
+    def emit(row):
+        print(json.dumps(row),flush=True)
+
+    checkpoint('grant-validation')
+    if action == 'landmark':
+        require(not args and 'COMMUTE_ACQUIRE' not in os.environ)
+        result = commissioning.landmark(cfg['budget'], data['products']['time_aware'],
+                                        LEDGER, digest, BASE.name, approval, confirm)
+        emit(result)
+        emit(commissioning.balance(LEDGER,cfg,int(time.time())))
+        checkpoint('landmark-outcome')
+        require(result['status'] == 'headers')
+        return
     if action == 'stage':
-        checkpoint('credential-directory')
-        directory = Path(os.environ['CREDENTIALS_DIRECTORY'])
-        require(directory == COMMISSION_DIRECTORY)
-        checkpoint('approval-delivery')
-        grant = json.loads(here.delivered(directory/'approval'))
-        checkpoint('key-delivery')
-        here.delivered(here.appliance_key())
-        def confirm(word):
-            require(input('Confirm '+word+': ')==word)
-        def emit(row):
-            print(json.dumps(row),flush=True)
+        grant = approval
         state = commissioning.staged(cfg,data,LEDGER,digest,BASE.name,grant,commission,confirm,emit,checkpoint=checkpoint)
         emit(dict(status=state))
         checkpoint('commission-outcome')
         require(state in ('complete','resolved'))
         return
-    require(action in ('probe', 'serve'))
-    credentials = Path(os.environ['CREDENTIALS_DIRECTORY'])
-    approval = json.loads(here.private(credentials/'approval'))
     require(type(approval) is dict and 'application' in approval)
     if action=='probe':
         now=int(time.time())
@@ -216,26 +228,17 @@ def main(action, *args):
                              purpose=[action, *args]) and type(approval['units']) is int)
     purpose = 'routine' if action == 'serve' else 'probe'
     here.authorize(cfg, data, consent, purpose)
-    key = credentials/'here-api-key'
-    require(key.is_file() and not key.is_symlink() and key.stat().st_uid == os.getuid()
-            and not key.stat().st_mode & 0o077 and 16 <= key.stat().st_size <= 258)
-    # Reuse the application's fixed HOME-relative reader, with no secret in env.
-    with tempfile.TemporaryDirectory() as home:
-        config = Path(home)/'.config'
-        config.mkdir()
-        (config/'glass-onion').symlink_to(credentials)
-        os.environ['HOME'] = home
-        if action == 'serve':
-            return serve(service.routine(cfg, data, LEDGER, consent))
-        adapter = here.Here(cfg, data, here.exchange, authorization=consent, purpose='probe')
-        def bounded(params):
-            require(time.time() < expiry)
-            result = here.exchange(params)
-            require(time.time() < expiry)
-            return result
-        adapter.transport = bounded
-        ident, travel = args
-        print(json.dumps(commission(cfg, adapter, LEDGER, int(ident), date.fromisoformat(travel))))
+    if action == 'serve':
+        return serve(service.routine(cfg, data, LEDGER, consent))
+    adapter = here.Here(cfg, data, here.exchange, authorization=consent, purpose='probe')
+    def bounded(params):
+        require(time.time() < expiry)
+        result = here.exchange(params)
+        require(time.time() < expiry)
+        return result
+    adapter.transport = bounded
+    ident, travel = args
+    print(json.dumps(commission(cfg, adapter, LEDGER, int(ident), date.fromisoformat(travel))))
 
 
 if __name__ == '__main__':

@@ -57,7 +57,7 @@ def checkpoint(label):
 
 
 def command(action, *args):
-    if action not in ('probe','stage'):
+    if action not in ('probe','stage','landmark'):
         return dispatch(action, *args)
     # Consume before preflight so failures cannot leave a reusable probe.
     approval = PRIVATE/('stage.json' if action=='stage' else 'once.json')
@@ -149,11 +149,11 @@ def dispatch(action, *args, once=None):
         shutil.copyfile(BASE/'acquisition.conf', GATE)
         run('systemctl', 'daemon-reload')
         return
-    require((action=='stage' and not args) or (action == 'probe' and len(args) == 2 and args[0] in ('1','2')
+    require((action in ('stage','landmark') and not args) or (action == 'probe' and len(args) == 2 and args[0] in ('1','2')
             and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', args[1])))
     require(once is not None)
     checkpoint('stage-confirmation')
-    confirm('STAGE' if action=='stage' else 'PROBE')
+    confirm({'stage':'STAGE', 'probe':'PROBE', 'landmark':'LANDMARK'}[action])
     checkpoint('transient-unit')
     run('systemd-run', '--quiet', '--collect', '--wait', '--pipe',
         '--unit=glass-commute-commission', '--uid='+USER, '--gid='+USER,

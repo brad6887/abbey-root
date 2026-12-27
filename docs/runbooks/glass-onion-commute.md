@@ -454,3 +454,56 @@ and routine gate are absent, and the snapshot endpoint and dashboard are
 healthy. Compare session count and category balances independently. Keep
 all reservations and the original ledger. Investigate offline before any
 separately approved new session. Scope is staged commissioning only.
+
+### Zero permitted geocoding reuse
+
+If the staged operator reports restricted after an HTTP success with zero
+reuse, stop before routing. The [observed commissioning result](../session-updates/2026-12-26-glass-onion-phase-8.md)
+failed before match validation. Do not request another profile, retry,
+copy coordinates, change immediate mode or infer the policy of other
+products. Preserve the reservation, verify withdrawal and audit while
+disarmed, then start and check the snapshot service. Keep routine operation
+off pending a compatible resolution design and separate authorization.
+
+### Public routing retention probe (Phase 9B candidate only)
+
+Requires reviewed deployment of both updated runtime and operator. The
+installed Phase 9A commands select household profiles and cannot substitute
+for this action. Never edit a profile to run a diagnostic. The reviewed
+fixed pair uses public district and park reference points from the
+[Stockyards](https://en.wikipedia.org/wiki/Fort_Worth_Stockyards) and
+[Water Gardens](https://en.wikipedia.org/wiki/Fort_Worth_Water_Gardens).
+Road snapping is unverified. This tests metadata only.
+
+1. With fresh operator authority verify release, secure source, available
+   UTC account and product headroom, no other authority, rollback package
+   and absence of provider cooldown. Use Rocky status then disable, audit
+   and verify the appliance release and configuration binding privately.
+2. On the protected console prepare a new root-only 0600 once.json
+   exclusively in the private directory. Use the exact configuration and
+   release bindings, fresh 32 lowercase hex token, issued and expires in UTC
+   epoch seconds at most 30 seconds apart, purpose landmark-v1, integer
+   attempts 1 and ordered approved array containing public-landmarks,
+   dedicated-app-and-key, entitlement, metering, http-expiry, headers-only,
+   one-shot. Verify each independently. No profile or destination fields.
+3. Run `control landmark`. Confirm LANDMARK then SEND-ONE independently.
+   The first consumes the file through the operator workflow (even a
+   cancelled operator loses the file). Session claim precedes SEND-ONE.
+   The appliance reserves one time-aware request and its configured units
+   before sending. No retry, redirect, comparisons, household inputs or
+   response body processing. Configuration validation checks installed
+   integrity and spending limits. Only fixed public points, UTC departure
+   and routing parameters go to the provider with the mounted key.
+4. Review status, Date, Age, Cache-Control, Expires, ETag presence and
+   reuseSeconds. Omitted fields are unknown. A successful status does not
+   prove a usable route. A positive duration is only an HTTP upper bound.
+   No route is displayed. Keep provider terms and attribution gates intact.
+5. On any outcome check withdrawal, audit, then restore and check disarmed
+   snapshots using the interruption procedure above. Never retry a failure
+   under the same authority. No routine or legacy authority is implied.
+
+The probe and legacy path use the commission unit. Routine uses only the
+snapshot unit's own credential directory. Both now use the same checked
+directory and file descriptors as staged execution. No home-directory
+symlink or developer fallback. Routine deployment still requires explicit
+separate acceptance. The old runtime remains rollback-only.

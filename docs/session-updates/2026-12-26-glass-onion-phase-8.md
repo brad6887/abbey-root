@@ -203,3 +203,44 @@ outage tests, both inert snapshot sandbox cases, controller checks and
 rollback coverage. Application validation passed 92 Python, 146 application
 and 134 single-worker browser tests. Production acceptance of the correction
 remains pending.
+
+### Phase 9 corrective deployment and bounded resolution
+
+Ubuntu Dev and GitHub matched application 95bf2ed and Abbey 35b6cff.
+Rocky fast-forwarded cleanly. Two builds and the controller copy matched
+SHA-256 aa38903f12a758ac3efb7dcc689b9a902ad3114b07314ac74a51594476dbc278.
+Only the commute operator and release tools changed during provisioning.
+The installed runtime passed inspection. Repeat deployment and provisioning
+each changed zero tasks. The retained previous bundle verified against
+bb6a36faa33552ec02a6193f73a2e00ad65ac9326d77d4431c222f0ac0f775aa.
+The dashboard remained db3ef87. No change to provider guidance or the
+previously recorded owner decision was inferred.
+
+On 2026-12-26 STAGE passed, the service reached RESOLVE after session
+registration and the operator confirmed resolution. The first geocode
+returned HTTP 200 with Date 23:45:24 GMT, no reported Age, Expires
+1970-04-26 20:00:00 GMT and Cache-Control no-store, must-revalidate.
+Permitted reuse was zero seconds. The resolver stopped as restricted
+before match validation. No provider content was recorded. No business
+search, route confirmation, routing, retry or second profile session
+followed. Other products' cache policies remain unobserved.
+
+The UTC ledger moved from 37 to 38 attempts and conservative units
+(8 geocodes, 3 searches, 27 timed routes). Daily remaining 37, monthly
+962 for both counters. Actual provider metering requires separate review.
+The unit and credential mount disappeared, no approval or routine gate
+remained, and repeated withdrawal changed nothing. Snapshot service
+restored. Both HTTP probes returned 200. Weather verified, display
+hardware healthy, timer and path active, Firefox and its supervisor
+present, no failed units. No production retry is indicated.
+
+The staged design requires reusable fixes. The separate immediate branch
+accepts only bare no-store with further restrictions and cannot process
+this header combination. Review permitted synchronous processing or
+independently sourced inputs before redesign. Routine and legacy wrappers
+still use owner-only approval checks and routine key checks need review.
+With 14 slots and two routes per profile-day, seven profile-days/week,
+daily shared resolution projects 196 + 21 + 9 = 226 attempts/week,
+about 979/month at 52/12 weeks before retries. Cold resolution every slot
+would require 672/week or 2912/month, exceeding both peak daily and monthly
+caps. These projections assume an authorized workflow, not observed reuse.
