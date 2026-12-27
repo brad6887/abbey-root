@@ -601,3 +601,30 @@ expired-freshness against age and transit. For missing-date, invalid-date,
 invalid-expires, duplicate-or-malformed, unsupported-directive,
 no-explicit-lifetime or internal-validation, reproduce offline before a
 fresh authorization. Never log raw headers, request URLs or route bodies.
+
+### Routing response contract
+
+Request typicalDuration explicitly with both summary types, actions,
+instructions and polyline. The [HERE summary guide](https://docs.here.com/routing/docs/routing-v8-route-summary)
+distinguishes typical travel from the time-independent base. Require the
+former for every car section. Never estimate missing data. Per the
+[waypoints guide](https://docs.here.com/routing/docs/routing-v8-waypoints-overview)
+pass-through shaping leaves section count unchanged. A stop creates a section
+boundary. Check travel against offset-aware endpoint times and the instructed
+wait against both the next departure and inclusive summary. Add dwell once
+to travel totals. Verify snapped place locations at endpoints and stops.
+
+Request [span](https://docs.here.com/routing/docs/routing-v8-span) lengths,
+car attributes, names, route numbers and notice indexes. A name can be absent
+on individual spans. Match approved ordered whole labels across spans.
+Missing car evidence fails closed even where the provider may omit an
+attribute. Section count, snap distance, timing tolerance and coverage
+thresholds are household acceptance criteria. Reject unsafe preferred
+routes and exclude unsafe alternatives. Treat [notices](https://docs.here.com/routing/docs/routing-v8-notice)
+conservatively. No independent physical verification is implied.
+
+Stop on a missing or invalid field, inconsistent timing, span-coverage,
+malformed attributes, access-point-mismatch, corridor-mismatch,
+toll-restriction or lane-or-notice-restriction. Use the fixed category
+only. Audit usage, restore idle snapshots and reproduce with synthetic
+inputs before any new grant. Never capture provider bodies or private URLs.

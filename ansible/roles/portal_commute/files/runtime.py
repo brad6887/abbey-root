@@ -111,10 +111,10 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time, attempts=3):
             return dict(status=quota)
         try:
             batch = adapter.acquire(profile, times[0], comparison, fixes=fixes, clock=clock)
-        except here.CorridorMismatch:
-            return dict(status='corridor-or-lane-unverified')
+        except here.RouteRejection as error:
+            return dict(status=error.category)
         except here.BadRoute:
-            return dict(status='invalid-route')
+            return dict(status='malformed-response')
         except Restricted:
             return dict(status='restricted')
         except Limited as exc:

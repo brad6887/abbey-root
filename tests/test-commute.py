@@ -410,6 +410,14 @@ class Deployment(unittest.TestCase):
             release.verify(payload,REV,digest)
         self.assertEqual(release.verify(payload,REV,digest,retained=True),old)
 
+    def test_omitted_typical_option_stops_before_comparison(self):
+        def legacy(params):
+            return here_preview.simulate([(k,v.replace(',typicalDuration','') if k=='return' else v)
+                                          for k,v in params])
+        self.exchange.side_effect=legacy
+        self.assertEqual(self.probe(),dict(status='missing-typical-duration'))
+        self.assertEqual(self.exchange.call_count,1)
+
     def test_weekend(self):
         saved = json.dumps(self.cfg)
         result = self.probe()

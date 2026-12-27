@@ -15,7 +15,8 @@ PREVIOUS_HASH = '8716c4f8518740a84cdc0f865fedd7fd3c8a1180067afa6c2bf18ab2f495a2a
 PHASE6B = '2385396c6e07ea159a8a7089298cbf451ccda258341ef24338c993a9118a4272'
 PHASE7 = '05ebc7ceb5b9a11eabcbb41bd7bef01bcfa850dea2cfbc1bc972f08b408521f6'
 PHASE8 = 'b590b588e08738c90a8fdc704c016c23616fd0af521a84a7cd1e454750d40d10'
-MODULES = '37fcac4269c3a41b296e39ea27e45c1a86f10b90f93ee0f334a08432b8791d3c'
+MODULES = '7ce34749ade2aa73724916e4b1fe373b355ac30503fffbe0b52bf98a97e30b34'
+VARY = '37fcac4269c3a41b296e39ea27e45c1a86f10b90f93ee0f334a08432b8791d3c'
 IDENTITY_ONLY = 'fb4afe6939868c97630ed789c9d0b09f3ba7ba3a6faad438ab02ae18883d8126'
 HOUSEHOLD = 'fb101b27413f05a722fe7e70d42729db30f5ca93e5f61c3a6f8db642753e0030'
 PHASE9C = 'f2c7feafa4bd6e03ca276ecceb4661f414ab9c0566fe7eae3e27817c807d5fd4'
@@ -40,7 +41,7 @@ def compatible(files, retained=False):
     digest = hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest()
     allowed = {PREVIOUS_HASH} if previous else {PHASE6B} if legacy else {MODULES}
     if retained and not legacy:
-        allowed.update((PHASE7, PHASE8, PHASE9A, PHASE9C, HOUSEHOLD, IDENTITY_ONLY))
+        allowed.update((PHASE7, PHASE8, PHASE9A, PHASE9C, HOUSEHOLD, IDENTITY_ONLY, VARY))
     require(digest in allowed)
     version = '6' if previous else '6B' if legacy else 'appliance'
     require(files['runtime.py'].startswith('# commute-contract: '+version+'\n'))
