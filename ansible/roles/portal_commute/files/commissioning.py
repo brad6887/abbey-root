@@ -98,7 +98,7 @@ def diagnostic(product, status, headers, sent, received):
 
 
 def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
-           clock=time.time, transport=None, checkpoint=lambda label: None):
+           clock=time.time, transport=None, checkpoint=lambda label: None, review=None):
     """One foreground session. No authority is derived from another purpose."""
     checkpoint('grant-schema')
     fields(grant,'configuration release issued expires token profiles geocodes searches resolution routing')
@@ -209,6 +209,18 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
             checkpoint('route-comparison')
             adapter=here.Here(cfg,data,here.exchange,authorization=routing['approval'],purpose='probe')
             adapter.report_retention=lambda decision: emit(dict(product='time_aware',http=200,**decision))
+            def report_path(row):
+                valid()
+                emit(dict(corridor=row,credit=here.credited(dict(advice=True,simulated=False))['credit'],
+                          notices=here.NOTICES))
+            adapter.report_path=report_path
+            if review and ident==2:
+                def inspect(numbers, expiry):
+                    valid()
+                    remaining=min(expiry-clock(),end-clock(),deadline-time.monotonic())
+                    if remaining>1:
+                        review(numbers,min(8,remaining-1))
+                adapter.inspect_numbers=inspect
             adapter.cached_only=True
             adapter.resolver=resolver
             adapter.transport=lambda params:exchange('time_aware',params)

@@ -628,3 +628,33 @@ malformed attributes, access-point-mismatch, corridor-mismatch,
 toll-restriction or lane-or-notice-restriction. Use the fixed category
 only. Audit usage, restore idle snapshots and reproduce with synthetic
 inputs before any new grant. Never capture provider bodies or private URLs.
+
+### Ordered corridor evidence
+
+Use the private preferred and alternative lists for approved spellings
+and highway designations. Each ordered list stands alone. Do not splice
+together partial matches from different paths. Street suffixes and
+interstate designators have exact abbreviation rules. Preserve directional
+tokens and their position. Loop versus interstate, highway versus local
+road and state designator variants require explicit configured paths.
+
+A shared shaping point fixes an approach, not the remaining journey.
+Check positive-length span names and routeNumbers. Only two distinct
+numbered routes reported together in routeNumbers can share one span
+for matching. Endpoint and stop snaps, toll exclusions and notice checks
+remain independent. One-based matched, missing and outOfOrder indexes
+describe the best complete candidate or nearest rejected candidate.
+pathIndex references the private list. aliases shows name versus number
+and literal versus normalized evidence. relatedOnly is a clue, never a
+match. comparisonPathsSeen cannot qualify a preferred path. Reject
+unapproved roads and review deviations before adding a shaping point.
+Do not force a freeway crossing or invent a location.
+
+The normal stage command emits indexes only. On a private, unrecorded
+terminal with alternate screen support, a separately supervised second
+profile operator may use the same stage command with --review. On a
+preferred corridor mismatch only, it can show up to three unmatched
+public highway designations in sorted order for at most eight seconds
+within the grant and response lifetime. Never use redirection, terminal
+recording or diagnostic transcripts for this mode. It adds no requests.
+Preserve the stop on rejection and withdraw authority as usual.

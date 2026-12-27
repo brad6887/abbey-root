@@ -223,7 +223,18 @@ def main(action, *args):
         return
     if action == 'stage':
         grant = approval
-        state = commissioning.staged(cfg,data,LEDGER,digest,BASE.name,grant,commission,confirm,emit,checkpoint=checkpoint)
+        require(args in ((),('--review',)))
+        def review(numbers, seconds):
+            # The root operator requires a terminal before granting this mode.
+            try:
+                print('\033[?1049h\033[2J\033[H',end='')
+                print(here.credited(dict(advice=True,simulated=False))['credit'],here.NOTICES)
+                print('Unmatched highway labels (unordered)',*numbers,flush=True)
+                time.sleep(seconds)
+            finally:
+                print('\033[2J\033[?1049l',end='',flush=True)
+        state = commissioning.staged(cfg,data,LEDGER,digest,BASE.name,grant,commission,confirm,emit,
+                                     checkpoint=checkpoint,review=review if args else None)
         emit(dict(status=state))
         checkpoint('commission-outcome')
         require(state in ('complete','resolved'))

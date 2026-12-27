@@ -150,6 +150,9 @@ if sys.argv[1]=='serve':
         print('routine validated')
 
 """
+    if scenario=='review':
+        fake=fake.replace("row=here_preview.fixture(params)", """row=here_preview.fixture(params)
+        row['routes'][0]['sections'][0]['spans'][0].update(names=[dict(value='Hidden Lane')],routeNumbers=[dict(value='I-68')])""")
     if scenario=='landmark-blocked':
         fake=fake.replace("('ETag','fictional-tag'),","('ETag','fictional-tag'),('Cache-Control','no-store'),")
     if scenario=='restricted':
@@ -173,7 +176,7 @@ if sys.argv[1]=='serve':
         for route in data['routes'].values():
             for point in route['points'].values():
                 point.update(source='independent',retention='authorized-private')
-    if scenario in ('routine','points','restricted'):
+    if scenario in ('routine','points','restricted','review'):
         for n,location_id in enumerate(data["locations"]):
             data["locations"][location_id]=dict(source='independent',retention='authorized-private',position=[10+n,15])
         for r in data['routes'].values():
@@ -204,7 +207,7 @@ if sys.argv[1]=='serve':
     grant=dict(configuration=raw,release=release,issued=now,expires=now+180,token=secrets.token_hex(16),
                profiles=[ident],geocodes=5 if ident==1 else 3,searches=2 if ident==1 else 1,
                resolution=consent('resolve'),routing=dict(date=day.isoformat(),attempts={str(ident):3},approval=consent('probe')))
-    if scenario in ('points','restricted'):
+    if scenario in ('points','restricted','review'):
         grant.update(geocodes=0, searches=0)
         for approval in (grant['resolution'],grant['routing']['approval']):
             approval['approved'][6]='independent-points'
@@ -247,7 +250,7 @@ if sys.argv[1]=='serve':
         assert result.returncode==0 and b'routine validated' in result.stdout,result.stderr[:150]
         print('PASS routine credentials')
         return
-    action=['stage']
+    action=['stage','--review'] if scenario=='review' else ['stage']
     stage=private/'stage.json'
     if scenario=='legacy':
         action=['probe','1',day.isoformat()]
@@ -292,6 +295,14 @@ if sys.argv[1]=='serve':
                 assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+(1 if scenario.startswith('landmark') else 2),)
             print('PASS',scenario)
             return
+        if scenario=='review':
+            assert rc!=0 and not prompts and b'corridor-mismatch' in out
+            assert b'I-68' in out and b'Hidden Lane' not in out and b'"missing": [1]' in out
+            assert b'"access": ["passed", "passed"]' in out
+            with sqlite3.connect(ledger) as db:
+                assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+1,)
+            print('PASS bounded inspection')
+            return
         if scenario=='restricted':
             assert rc!=0 and not prompts and b'secret-input' not in out
             assert b'"retention": "unsupported-variation"' in out and b'"reuseSeconds": 0' in out
@@ -333,7 +344,7 @@ if sys.argv[1]=='serve':
 if __name__=='__main__':
     if not __debug__ or os.getuid()!=0 or os.uname().nodename.split('.')[0]!='ubuntu-dev01':
         raise SystemExit('Use an isolated Ubuntu Dev test host')
-    for profile,case in [(1,'restricted'),(1,'points'),(2,'points'),(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'landmark-blocked'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
+    for profile,case in [(2,'review'),(1,'restricted'),(1,'points'),(2,'points'),(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'landmark-blocked'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
             'bad-key','expired','counts','binding','consent','permissions','corrupt','interrupt','cancel-route','replay','directory','approval')]:
         with tempfile.TemporaryDirectory(dir='/run',prefix='commute-fixture-') as tmp:
             Path(tmp).chmod(0o711)

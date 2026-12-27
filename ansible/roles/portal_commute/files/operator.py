@@ -149,7 +149,8 @@ def dispatch(action, *args, once=None):
         shutil.copyfile(BASE/'acquisition.conf', GATE)
         run('systemctl', 'daemon-reload')
         return
-    require((action in ('stage','landmark') and not args) or (action == 'probe' and len(args) == 2 and args[0] in ('1','2')
+    require((action == 'stage' and args == ('--review',) and sys.stdout.isatty()) or
+            (action in ('stage','landmark') and not args) or (action == 'probe' and len(args) == 2 and args[0] in ('1','2')
             and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', args[1])))
     require(once is not None)
     checkpoint('stage-confirmation')
