@@ -1,0 +1,8 @@
+---
+calendar_releases:
+  "2c7ff16907880ade32817acc069c69f8036262d0":
+    service.py: 2424134a859274d8e1c425ab9a8a412d2d6196b6abe532373138a10a48f59291
+    requirements.txt: 2191e8240c104b935e105173b89d7b9ffe9712ee84696466c7c5de60c940647f
+calendar_base: /opt/glass-calendar
+calendar_release: "{{ calendar_base }}/{{ calendar_revision }}"
+calendar_private: /etc/glass-calendar

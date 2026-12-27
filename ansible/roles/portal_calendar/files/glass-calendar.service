@@ -1,0 +1,39 @@
+[Unit]
+Description=Glass Onion read-only calendar
+After=network-online.target
+StartLimitIntervalSec=1800
+StartLimitBurst=4
+
+[Service]
+User=glass-calendar
+Group=glass-calendar
+RuntimeDirectory=glass-calendar
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/glass-calendar
+WorkingDirectory=/opt/glass-calendar/current
+LoadCredential=reader.json:/etc/glass-calendar/current/reader.json
+LoadCredential=calendar-id:/etc/glass-calendar/current/calendar-id
+ExecStartPre=/usr/bin/install -d -m 0700 %t/glass-calendar/.config/glass-onion/calendar
+ExecStartPre=/usr/bin/install -m 0600 %d/reader.json %d/calendar-id %t/glass-calendar/.config/glass-onion/calendar/
+ExecStart=/usr/bin/env /opt/glass-calendar/current/env/bin/python -IB service.py serve
+Restart=always
+RestartSec=300
+TimeoutStopSec=10
+UMask=0077
+LimitCORE=0
+MemoryMax=160M
+TasksMax=12
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

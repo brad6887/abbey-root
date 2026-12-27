@@ -1,0 +1,19 @@
+---
+- name: Manage the independent household calendar reader
+  hosts: calendar_targets
+  gather_facts: false
+  become: true
+  vars:
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=yes -o UpdateHostKeys=no"
+  pre_tasks:
+    - name: Require explicit enrollment, scope and operation
+      ansible.builtin.assert:
+        that:
+          - lookup('config', 'HOST_KEY_CHECKING') | bool
+          - ansible_limit | default('') == 'glass-onion'
+          - inventory_hostname == 'glass-onion'
+          - groups['calendar_targets'] == ['glass-onion']
+          - inventory_hostname in groups['portal_deployment_targets']
+          - calendar_action | default('') in ['status','provision','deploy','rollback','configure','start','stop']
+  roles:
+    - portal_calendar

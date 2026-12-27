@@ -1,0 +1,12 @@
+[Unit]
+Description=Private nginx access to calendar snapshots
+PartOf=glass-calendar.service
+
+[Socket]
+ListenStream=/run/glass-calendar.sock
+SocketUser=www-data
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

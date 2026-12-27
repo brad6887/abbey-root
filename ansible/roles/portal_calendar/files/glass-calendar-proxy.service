@@ -1,0 +1,20 @@
+[Unit]
+Description=Forward snapshot reads only
+PartOf=glass-calendar-proxy.socket
+
+[Service]
+User=glass-calendar
+InaccessiblePaths=-/run/glass-calendar/.config/glass-onion/calendar/reader.json -/run/glass-calendar/.config/glass-onion/calendar/calendar-id
+Group=glass-calendar
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=8 /run/glass-calendar/.config/glass-onion/calendar/snapshot.sock
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0
+StandardOutput=null
+StandardError=null

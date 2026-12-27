@@ -113,3 +113,6 @@ range. Validate a supported pinned controller before wider adoption.
 - Use the lab check for host health. Docker and AI checks are unnecessary.
   Define ongoing monitoring and backup of any future local state before use.
   Proxmox VM backups do not cover this physical machine.
+
+[Calendar installation](../runbooks/glass-onion-calendar.md) is prepared
+for review only. Development acceptance does not imply appliance activation.

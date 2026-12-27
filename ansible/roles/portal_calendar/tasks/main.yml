@@ -1,0 +1,87 @@
+---
+- name: Inspect managed links without reading secrets
+  ansible.builtin.stat:
+    path: "{{ item }}/current"
+    get_checksum: false
+    get_mime: false
+  loop:
+    - "{{ calendar_base }}"
+    - "{{ calendar_private }}"
+  register: calendar_links
+
+- name: Require offline maintenance
+  ansible.builtin.command: systemctl is-active glass-calendar.service
+  register: calendar_state
+  check_mode: false
+  changed_when: false
+  failed_when: calendar_state.rc not in [0,3,4]
+
+- name: Check action prerequisites
+  ansible.builtin.assert:
+    that:
+      - calendar_action in ['start','status','stop'] or calendar_state.stdout in ['inactive','unknown','failed']
+      - calendar_action not in ['deploy','rollback'] or calendar_revision | default('') in calendar_releases
+      - calendar_action != 'configure' or calendar_generation | default('') is match('^gen-[0-9]{8}-[0-9]{2}$')
+
+- name: Stop reader and withdraw snapshot access
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: [glass-calendar-proxy.socket, glass-calendar.service]
+  when: calendar_action == 'stop'
+
+- name: Prepare disabled installation
+  ansible.builtin.include_tasks: provision.yml
+  when: calendar_action == 'provision'
+
+- name: Install or select a verified release
+  ansible.builtin.include_tasks: release.yml
+  when: calendar_action in ['deploy','rollback']
+
+- name: Validate a staged generation under the reader identity
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - "{{ calendar_base }}/operator.py"
+      - check
+      - "{{ calendar_generation if calendar_action == 'configure' else 'current' }}"
+  changed_when: false
+  no_log: true
+  when: calendar_action in ['configure','start']
+
+- name: Select verified private generation
+  ansible.builtin.file:
+    path: "{{ calendar_private }}/current"
+    src: "{{ calendar_private }}/{{ calendar_generation }}"
+    state: link
+    force: false
+  when: calendar_action == 'configure'
+
+- name: Enable only by explicit start
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [glass-calendar.service, glass-calendar-proxy.socket]
+  when: calendar_action == 'start'
+
+- name: Report service and release
+  ansible.builtin.debug:
+    msg:
+      reader: "{{ calendar_state.stdout }}"
+      release: "{{ calendar_links.results[0].stat.lnk_source | default('absent') }}"
+      configured: "{{ calendar_links.results[1].stat.islnk | default(false) }}"
+  when: calendar_action == 'status'
+
+- name: Report only health and age from the passive proxy
+  ansible.builtin.command: /usr/bin/python3 /opt/glass-calendar/operator.py health
+  register: calendar_health
+  changed_when: false
+  check_mode: false
+  when: calendar_action == 'status' and calendar_state.stdout == 'active'
+
+- name: Show sanitized reader state
+  ansible.builtin.debug:
+    var: calendar_health.stdout
+  when: calendar_action == 'status' and calendar_state.stdout == 'active'

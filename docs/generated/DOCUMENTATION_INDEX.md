@@ -89,6 +89,7 @@ domain-specific collections with dedicated discovery workflows.
 
 - [Contributor Workflow](../runbooks/CONTRIBUTOR_WORKFLOW.md)
 - [Fact-Locked Voice Application](../runbooks/VOICE_APPLICATION.md)
+- [Glass Onion calendar reader](../runbooks/glass-onion-calendar.md)
 - [Glass Onion commute service](../runbooks/glass-onion-commute.md)
 - [Glass Onion deployment and recovery](../runbooks/glass-onion.md)
 - [Glass Onion display operations](../runbooks/glass-onion-display.md)

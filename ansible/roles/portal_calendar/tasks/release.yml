@@ -1,0 +1,77 @@
+---
+- name: Verify controller artifacts before any transfer
+  ansible.builtin.stat:
+    path: "{{ lookup('env','HOME') }}/portal-artifacts/calendar-{{ calendar_revision }}/{{ item }}"
+    checksum_algorithm: sha256
+    get_mime: false
+  delegate_to: localhost
+  become: false
+  register: calendar_artifact
+  failed_when: calendar_artifact.stat.checksum | default('') != calendar_releases[calendar_revision][item]
+  loop: [service.py, requirements.txt]
+  when: calendar_action == 'deploy'
+
+- name: Create version directory
+  ansible.builtin.file:
+    path: "{{ calendar_release }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: calendar_action == 'deploy'
+
+- name: Transfer only the two approved application files
+  ansible.builtin.copy:
+    src: "{{ lookup('env','HOME') }}/portal-artifacts/calendar-{{ calendar_revision }}/{{ item }}"
+    dest: "{{ calendar_release }}/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+    force: false
+  loop: [service.py, requirements.txt]
+  when: calendar_action == 'deploy'
+
+- name: Verify release before installing dependencies or switching
+  ansible.builtin.command:
+    cmd: sha256sum --check --strict -
+    chdir: "{{ calendar_release }}"
+    stdin: |
+      {{ calendar_releases[calendar_revision]['service.py'] }}  service.py
+      {{ calendar_releases[calendar_revision]['requirements.txt'] }}  requirements.txt
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode or calendar_action == 'rollback'
+
+- name: Build isolated environment from pinned reader requirement
+  ansible.builtin.pip:
+    virtualenv: "{{ calendar_release }}/env"
+    virtualenv_command: /usr/bin/python3 -m venv
+    requirements: "{{ calendar_release }}/requirements.txt"
+    extra_args: "--only-binary=:all: --disable-pip-version-check"
+  when: calendar_action == 'deploy' and not ansible_check_mode
+
+- name: Validate retained interpreter and dependencies offline
+  ansible.builtin.command: "{{ calendar_release }}/env/bin/python -IB -m pip check"
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode or calendar_action == 'rollback'
+
+- name: Confirm the Google reader import and pin
+  ansible.builtin.command:
+    argv:
+      - "{{ calendar_release }}/env/bin/python"
+      - -IB
+      - -c
+      - "from google.oauth2 import service_account; from importlib.metadata import version; import sys; sys.exit('google-auth==' + version('google-auth') != open('requirements.txt').read().strip())"
+    chdir: "{{ calendar_release }}"
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode or calendar_action == 'rollback'
+
+- name: Select the verified version without removing previous releases
+  ansible.builtin.file:
+    path: "{{ calendar_base }}/current"
+    src: "{{ calendar_release }}"
+    state: link
+    force: false
+  when: not ansible_check_mode or calendar_action == 'rollback'

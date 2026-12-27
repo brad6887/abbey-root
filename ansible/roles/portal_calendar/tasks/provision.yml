@@ -1,0 +1,46 @@
+---
+- name: Install virtual environment support
+  ansible.builtin.apt:
+    name: python3-venv
+    state: present
+    policy_rc_d: 101
+
+- name: Create dedicated group
+  ansible.builtin.group:
+    name: glass-calendar
+    system: true
+
+- name: Create locked reader
+  ansible.builtin.user:
+    name: glass-calendar
+    system: true
+    shell: /usr/sbin/nologin
+    group: glass-calendar
+    create_home: false
+    password_lock: true
+    groups: ''
+    append: false
+
+- name: Separate root-managed release and secret directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ '0700' if item == calendar_private else '0755' }}"
+  loop: ["{{ calendar_private }}", "{{ calendar_base }}"]
+
+- name: Install operator and supervision definitions
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ calendar_base if item == 'operator.py' else '/etc/systemd/system' }}/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [operator.py, glass-calendar.service, glass-calendar-proxy.socket, glass-calendar-proxy.service]
+  register: calendar_units
+
+- name: Reload changed definitions
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: calendar_units.changed and not ansible_check_mode

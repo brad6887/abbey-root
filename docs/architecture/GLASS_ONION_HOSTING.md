@@ -450,3 +450,17 @@ requires inactive service and no gate before atomic promotion. Invalid
 current data fails closed. Keep both generations for protected recovery.
 The pinned application accepts surface junctions as address variants.
 Only retained rollback may select the old Phase 7 module set.
+
+## Private calendar reader
+
+[Calendar installation and recovery](../runbooks/glass-onion-calendar.md)
+is prepared for the appliance, pending approval. A small Python process
+can poll a single calendar locally without a database, a new TCP listener
+or another host. Verify the provisional 160 MiB cap during commissioning.
+The locked identity reads systemd credentials copied into a private runtime
+home. A socket-activated systemd proxy bridges the private snapshot socket
+to a www-data-only socket. nginx exposes only a same-origin marked GET
+on the existing loopback dashboard. Browser headers are defense in depth,
+not authentication against local OS users. Keep this a dedicated trusted
+kiosk and never forward the endpoint externally. Calendar has no startup
+dependency from weather, commute, display or the dashboard.
