@@ -1,7 +1,11 @@
 # Glass Onion calendar reader
 
-Prepared offline only. Wait for review of the December 28, 2026 traffic
-observation (05:55–07:50 Central) and separate deployment authorization.
+[Production installation](../session-updates/2026-12-27-calendar-deployment.md#production-activation)
+was separately authorized before the December 28 traffic observation.
+The reader and proxy are enabled. Use status for inspection. Do not repeat
+initial delivery to check health. The first installation uses the approved
+dedicated reader key on both hosts. Coordinate revocation with development
+and prefer a separate production key at rotation.
 Use [portal recovery and deployment](glass-onion.md) for the matching
 dashboard and nginx changes. Do not alter commute, kiosk or display units.
 

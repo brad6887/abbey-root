@@ -107,6 +107,9 @@ Completed
   [Overnight evidence](../session-updates/2026-12-25-glass-onion-display-deployment.md)
   records recovered relay failures and host warnings. Critical wake, evening
   tuning, freeze analysis, recovery assessment, reload review and audio remain open.
+- The [Calendar reader](../runbooks/glass-onion-calendar.md) is operational.
+  Brad [accepted the live calendar](../session-updates/2026-12-27-calendar-deployment.md#physical-acceptance)
+  on the production kiosk on December 27, 2026.
 - [Commute operations](../runbooks/glass-onion-commute.md) manage the deployed
   service, protected configuration, credential delivery and appliance ledger.
   Both profiles passed commissioning. Routine acquisition and physical

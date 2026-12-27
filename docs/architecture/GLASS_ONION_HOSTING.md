@@ -454,9 +454,9 @@ Only retained rollback may select the old Phase 7 module set.
 ## Private calendar reader
 
 [Calendar installation and recovery](../runbooks/glass-onion-calendar.md)
-is prepared for the appliance, pending approval. A small Python process
-can poll a single calendar locally without a database, a new TCP listener
-or another host. Verify the provisional 160 MiB cap during commissioning.
+is active on the appliance. A small Python process
+polls a single calendar locally without a database, a new TCP listener
+or another host. Monitor the 160 MiB cap during ongoing use.
 The locked identity reads systemd credentials copied into a private runtime
 home. A socket-activated systemd proxy bridges the private snapshot socket
 to a www-data-only socket. nginx exposes only a same-origin marked GET

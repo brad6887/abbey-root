@@ -114,5 +114,5 @@ range. Validate a supported pinned controller before wider adoption.
   Define ongoing monitoring and backup of any future local state before use.
   Proxmox VM backups do not cover this physical machine.
 
-[Calendar installation](../runbooks/glass-onion-calendar.md) is prepared
-for review only. Development acceptance does not imply appliance activation.
+The [Calendar reader](../runbooks/glass-onion-calendar.md) is active. See the
+[deployment record](../session-updates/2026-12-27-calendar-deployment.md#production-activation).
