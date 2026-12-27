@@ -5,6 +5,7 @@ date: 2026-12-27
 status: pending
 reviewed: false
 session: calendar-install
+journal: "content/journal/2026/2026-12-27-calendar-install.md"
 tags:
   - Abbey Root
 ---
