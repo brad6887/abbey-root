@@ -116,7 +116,13 @@ def simulated(product, params, *, headers_only=False):
         return 200,[('ETag','fictional-tag'),('Cache-Control','no-store, must-revalidate')],b''
 
     if product=='time_aware':
-        return here_preview.simulate(params)
+        row=here_preview.fixture(params)
+        points=[v.split('!')[0] for k,v in params if k=='origin' or '!stopDuration' in v]+[dict(params)['destination']]
+        for i,section in enumerate(row['routes'][0]['sections']):
+            for side,point in zip(('departure','arrival'),points[i:i+2]):
+                lat,lng=map(float,point.split(','))
+                section[side]['place']=dict(location=dict(lat=lat,lng=lng))
+        return 200,here_preview.headers(),json.dumps(row).encode()
     text=dict(params).get('q','')
     if '&' in text:
         streets=text.split(',')[0].split(' & ')
@@ -158,6 +164,11 @@ if sys.argv[1]=='serve':
         for route in data['routes'].values():
             for point in route['points'].values():
                 point.update(source='independent',retention='authorized-private')
+    if scenario in ('routine','points'):
+        for n,location_id in enumerate(data["locations"]):
+            data["locations"][location_id]=dict(source='independent',retention='authorized-private',position=[10+n,15])
+        for r in data['routes'].values():
+            r['corridors']=dict(preferred=[['Synthetic']],alternative=[['Synthetic']])
     if scenario=='routine':
         gate=root/'90-acquisition.conf'
         gate.touch()
@@ -184,6 +195,10 @@ if sys.argv[1]=='serve':
     grant=dict(configuration=raw,release=release,issued=now,expires=now+180,token=secrets.token_hex(16),
                profiles=[ident],geocodes=5 if ident==1 else 3,searches=2 if ident==1 else 1,
                resolution=consent('resolve'),routing=dict(date=day.isoformat(),attempts={str(ident):3},approval=consent('probe')))
+    if scenario=='points':
+        grant.update(geocodes=0, searches=0)
+        for approval in (grant['resolution'],grant['routing']['approval']):
+            approval['approved'][6]='independent-points'
     ledger=state/'account.sqlite'
     with sqlite3.connect(ledger) as db:
         original=dict(db.execute('SELECT product,monthly FROM products'))
@@ -204,6 +219,7 @@ if sys.argv[1]=='serve':
         ledger.write_bytes(b'invalid synthetic database')
     if scenario=='routine':
         approval=consent('routine')
+        approval['approved'][6]='independent-points'
         approval['approved'][-1]='scheduled-use'
         auth=private/'routine.json'
         auth.write_text(json.dumps(dict(configuration=raw,release=release,units=1,
@@ -263,7 +279,7 @@ if sys.argv[1]=='serve':
                 assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+(1 if scenario=='landmark' else 2),)
             print('PASS',scenario)
             return
-        if scenario!='ok':
+        if scenario not in ('ok','points'):
             category={'bad-key':'key-delivery','expired':'grant-lifetime','counts':'resolution-counts',
                       'binding':'grant-binding','consent':'resolution-consent','replay':'session-claim',
                       'interrupt':'resolution-confirmation','permissions':'key-source',
@@ -280,10 +296,10 @@ if sys.argv[1]=='serve':
             claims=db.execute('SELECT count(*) FROM sessions').fetchone()[0]
             amounts=dict(db.execute('SELECT product,monthly FROM products'))
             increments={k:v-original.get(k,0) for k,v in amounts.items()}
-            assert increments==dict(geocode=5 if ident==1 else 3,search=2 if ident==1 else 1,time_aware=2)
+            assert increments==dict(time_aware=2,geocode=0,search=0) if scenario=='points' else increments==dict(geocode=5 if ident==1 else 3,search=2 if ident==1 else 1,time_aware=2)
             used=db.execute('SELECT monthly FROM counters').fetchone()[0]
         print(ident,scenario,'rc',rc,'prompts',3-len(prompts),'claims',claims,'monthly',used)
-        assert rc==0 and not prompts and claims==1 and used==baseline+(9 if ident==1 else 6)
+        assert rc==0 and not prompts and claims==1 and used==baseline+(2 if scenario=='points' else 9 if ident==1 else 6)
         assert b'"route": "alternative"' in out if ident==1 else b'"route": "preferred"' in out
         assert b'"total": 1140' in out if ident==1 else b'"total": 1800' in out
         assert b'"tollScreen": "passed"' in out and b'"managedLaneScreen": "passed"' in out
@@ -295,7 +311,7 @@ if sys.argv[1]=='serve':
 if __name__=='__main__':
     if not __debug__ or os.getuid()!=0 or os.uname().nodename.split('.')[0]!='ubuntu-dev01':
         raise SystemExit('Use an isolated Ubuntu Dev test host')
-    for profile,case in [(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
+    for profile,case in [(1,'points'),(2,'points'),(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
             'bad-key','expired','counts','binding','consent','permissions','corrupt','interrupt','cancel-route','replay','directory','approval')]:
         with tempfile.TemporaryDirectory(dir='/run',prefix='commute-fixture-') as tmp:
             Path(tmp).chmod(0o711)

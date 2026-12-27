@@ -111,6 +111,10 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time, attempts=3):
             return dict(status=quota)
         try:
             batch = adapter.acquire(profile, times[0], comparison, fixes=fixes, clock=clock)
+        except here.CorridorMismatch:
+            return dict(status='corridor-or-lane-unverified')
+        except here.BadRoute:
+            return dict(status='invalid-route')
         except Restricted:
             return dict(status='restricted')
         except Limited as exc:
@@ -137,7 +141,13 @@ def commission(cfg, adapter, ledger, ident, day, clock=time.time, attempts=3):
             return dict(status='no-safe-route')
         advice = {k: result[k] for k in ('route', 'total', 'stop', 'savings')}
         if adapter.cached_only:
-            advice.update(driving=result['driving'],typical=result['typical'],
+            advice.update(arrival=result['arrival'],buffer=result['buffer'],
+                          recommendedDeparture=result['recommendedDeparture'],
+                          preferredDrive=routes[0].drive,preferredTypical=routes[0].typical,
+                          delay=result['delay'],
+                          preferredTotal=result['preferredTotal'],alternativeTotal=result['alternativeTotal'],
+                          corridorVerified='corridors' in adapter.routes[str(ident)],
+                          driving=result['driving'],typical=result['typical'],
                           dwellVerified=True,tollScreen='passed',managedLaneScreen='passed')
         row = dict(status=quota, attempts=attempt+1, advice=advice, simulated=not adapter.live,
                    acquiredAt=now, expiresAt=expires)

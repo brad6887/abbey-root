@@ -105,7 +105,7 @@ def diagnostic(product, status, headers, sent, received):
             result[k] = [d if re.fullmatch(r'(?:public|private|no-cache|no-store|must-revalidate|proxy-revalidate|immutable|no-transform|(?:s-maxage|max-age)=[0-9]{1,10})',d)
                          else 'other' for d in (v.strip().lower() for v in value.split(',')[:12])]
     try:
-        result['reuseSeconds'] = lifetime(headers,sent,received) if status==200 else 0
+        result['reuseSeconds'] = lifetime(headers,sent,received,routing=product=='time_aware') if status==200 else 0
     except Restricted:
         result['reuseSeconds'] = 0
     return result
@@ -140,6 +140,9 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
     remaining = dict(geocode=number(grant['geocodes'],0,6),search=number(grant['searches'],0,2))
     require(remaining['geocode']==sum('address' in directory[k] for k in keys))
     require(remaining['search']==sum('business' in directory[k] for k in keys))
+    if all('position' in v for v in directory.values()):
+        require(len(ids)==1 and all('corridors' in r for r in data['routes'].values()))
+        require(not any(remaining.values()) and grant['routing'] is not None)
     checkpoint('resolution-consent')
     here.authorize(cfg,data,grant['resolution'],'resolve')
     routing = grant['routing']

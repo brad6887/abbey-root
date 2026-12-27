@@ -182,6 +182,13 @@ class Deployment(unittest.TestCase):
             here_preview.addresses()['products']['time_aware'],self.path,'fixture',SHA,
             grant,lambda word:self.assertEqual(word,'SEND-ONE'),lambda:self.clock)
 
+    def test_routing_only_reuse(self):
+        from email.utils import formatdate
+        stamp=int(self.clock)
+        headers=[('Date',formatdate(stamp,usegmt=True))]
+        for product,expected in [('time_aware',298),('geocode',0),('search',0)]:
+            self.assertEqual(runtime.commissioning.diagnostic(product,200,headers,stamp,stamp+2)['reuseSeconds'],expected)
+
     def test_landmark_guard_and_replay(self):
         from email.utils import formatdate
         headers=[('Date',formatdate(self.clock,usegmt=True)),('Age','30'),

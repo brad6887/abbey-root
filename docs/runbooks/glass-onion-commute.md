@@ -507,3 +507,64 @@ snapshot unit's own credential directory. Both now use the same checked
 directory and file descriptors as staged execution. No home-directory
 symlink or developer fallback. Routine deployment still requires explicit
 separate acceptance. The old runtime remains rollback-only.
+
+### Phase 9D retention decision before routine operation
+
+Leave acquisition disabled and retain the disarmed snapshot service.
+The Phase 9C single observation is sufficient to reject a local TTL
+under [HERE Location Services Exhibit 2 section 1.3](https://legal.here.com/us-en/terms/here-platform-terms).
+No diagnostic retry is needed. A header-only HTTP success without
+explicit freshness is not a route acceptance test. No private inputs,
+credentials, ledger entries or approval files need to change for review.
+
+Before any reconsideration obtain account-specific written answers.
+
+1. Does the plan cover fixed location estimates for separate household
+   members, without device tracking, and a shared two-viewer display?
+2. When routing returns no explicit freshness, may the appliance keep
+   normalized minutes in volatile memory for later dashboard reads?
+   Specify the maximum seconds, time origin, scope and applicable term
+   addressing Exhibit 2. Does this include comparison and reminder output?
+3. May a visible dashboard initiate adaptive requests without a gesture?
+   What if the panel is hidden? Separately establish whether a deliberate
+   one-time answer can remain visible, for how long, and to whom.
+4. Verify the text-only credit and applicable supplier notices in each
+   presentation. Confirm separate rights to retain and transmit independent
+   inputs. Retain only sanitized decision evidence in project records.
+
+Without affirmative coverage use no reusable result. Avoid speculative
+polls and do not assign a default TTL. Keep read-only dashboard traffic
+separate from spending. Any new on-demand flow requires application and
+security review, isolated expiry and failure tests, operator approval and
+separate deployment authority. Preserve the ledger and all disarm controls.
+
+## Household routing after provider correspondence
+
+This supersedes the earlier missing-header hold for this household evaluation.
+The owner reports written guidance allowing a private household screen,
+layering with separately credited content and up to 30 days when caching
+headers are absent. This is owner-reported guidance under the existing
+subscription. Asset management, optimization and telematics remain excluded.
+No tracking, cross-application sharing or storage of route results.
+
+Require a valid response Date. The routing-only fallback for missing cache
+instructions is at most 300 seconds in memory, reduced by response age.
+Honor shorter explicit limits and withdraw on rejection, failure, expiry
+or process loss. Operator output can expire earlier. Never renew on reads.
+Keep visible HERE credit and supplier notices with estimates and independent
+weather attribution and emergency priority. Leave the 15/10/5/2 minute
+cadence unchanged. In longer gaps withdraw guidance and show expiration
+and the next eligible check where known. No gap-filling requests.
+
+For coordinate-only staging, use independent-points in place of
+address-resolution in both consents. Require independent protected positions,
+zero geocodes and searches and one profile per grant. Each private route
+needs corridors.preferred and corridors.alternative, each a list of up to
+eight ordered lists of whole road names. Use only approved variants.
+Keep the prior generation and matching release for rollback. Validate
+snaps at endpoints and stops within 100 m and ordered span names, still
+requiring the existing toll and managed lane screens. This does not prove
+physical entrance suitability or every turn. Stop on a rejected preferred
+route. Omit unsafe or unmatched comparisons. Verify the ledger before
+and after each session and remove authority before restoring idle service.
+Routine authorization remains separate and disabled.
