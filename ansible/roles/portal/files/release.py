@@ -41,11 +41,22 @@ def manifest(files, version, revision):
     html = files['index.html'].decode()
     assets = set(files) - {'index.html', 'location.json'}
     refs = set(re.findall(r'(?:href|src)="/([^"]+)"', html))
-    require('<title>Glass Onion</title>' in html and refs == assets
-            and {Path(a).suffix for a in assets} == {'.css', '.js'}, 'invalid entry point')
+    require('<title>Glass Onion</title>' in html and refs <= assets and len(refs) == 2
+            and {Path(a).suffix for a in refs} == {'.css', '.js'}
+            and all(re.fullmatch(r'assets/index-[a-zA-Z0-9_-]{8,}\.(js|css)', a)
+                    for a in refs), 'invalid entry point')
+    # The accepted Vite split has one lazy import with a two-file dependency map.
+    entry = files[next(a for a in refs if a.endswith('.js'))].decode()
+    lazy = assets - refs
+    if lazy or '__vite__mapDeps' in entry or './Calendar-' in entry:
+        pair = re.findall(r'\["(assets/Calendar-[a-zA-Z0-9_-]{8,}\.js)",'
+                          r'"(assets/Calendar-[a-zA-Z0-9_-]{8,}\.css)"\]', entry)
+        require(len(pair) == 1 and set(pair[0]) == lazy, 'invalid calendar assets')
+        module = Path(pair[0][0]).name
+        require(f'import(`./{module}`),__vite__mapDeps([0,1])' in entry,
+                'missing calendar import')
     for name in assets:
-        require(re.fullmatch(r'assets/index-[a-zA-Z0-9_-]{8,}\.(js|css)', name)
-                and files[name] and not re.search(
+        require(files[name] and not re.search(
                     rb'TEST ALERT|Fictional Weather Office|Design preview|BEGIN .*PRIVATE KEY',
                     files[name]), 'unexpected bundle')
     info = dict(schema=1, version=version, revision=revision, release=version+'-'+revision,

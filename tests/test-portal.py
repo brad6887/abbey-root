@@ -55,6 +55,25 @@ class Releases(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             activate.run(self.root, *args, check=check or self.check)
 
+    def test_calendar_pair(self):
+        _, archive, rev, _ = self.artifact(1)
+        with zipfile.ZipFile(archive) as z:
+            files = {n: z.read(n) for n in z.namelist() if n != 'release.json'}
+        entry = 'assets/index-aaaaaaaa.js'
+        js, css = 'assets/Calendar-abcdefgh.js', 'assets/Calendar-12345678.css'
+        files[entry] = b'["assets/Calendar-abcdefgh.js","assets/Calendar-12345678.css"];import(`./Calendar-abcdefgh.js`),__vite__mapDeps([0,1])'
+        files.update({js: b'export default 1', css: b'body{}'})
+        manifest = release.manifest(files, '1.0.0', rev)
+        for omit in ([js], [css], [js, css]):
+            with self.assertRaises(ValueError):
+                release.manifest({k:v for k,v in files.items() if k not in omit}, '1.0.0', rev)
+        for bad in ({entry:b'true'}, {entry:files[entry].replace(b'./Calendar', b'./Other')},
+                    {'assets/other.js':b'x'}, {js:b'TEST ALERT'}, {css:b''}):
+            with self.assertRaises(ValueError):
+                release.manifest({**files, **bad}, '1.0.0', rev)
+        with self.assertRaises(ValueError):
+            release.validate({**files, js:b'changed', 'release.json':manifest}, '1.0.0-'+rev, rev)
+
     def test_bad_inputs(self):
         rid, path, rev, checksum = self.artifact(1)
         for args in [(rid, path, rev, '0'*64), (rid, path, '2'*40, checksum),
