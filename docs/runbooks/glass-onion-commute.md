@@ -572,9 +572,19 @@ Routine authorization remains separate and disabled.
 ### Fixed response variation for household routing
 
 Per [RFC 9111 section 4.1](https://www.rfc-editor.org/rfc/rfc9111#section-4.1),
-Vary governs matching. Only routing with verified Accept-Encoding identity
-and identity representation can accept Vary on that one field. Reject
-wildcards, additional dimensions and absent request evidence. A household
+Vary governs matching. For routing the HTTPS connection
+observes headers at serialization, including automatic fields. Match Accept
+and Accept-Encoding against the fixed JSON and identity choices. Match
+Accept-Language, Origin, Access-Control-Request-Method,
+Access-Control-Request-Headers and User-Agent only by verified absence.
+The observer records comparisons without retaining field values. Repeated
+Vary lines and comma lists are combined in order. Each entry in vary has
+a corresponding decision in matches. Unknown names become other.
+
+Reject wildcard-variation, unsupported-variation, unverified-variation,
+mismatch-variation and malformed-variation. Reject a nonidentity response
+separately as content-encoding. Never infer cache permission from matching
+alone. A household
 result is confined to its own request and dashboard. No general cache.
 
 Apply the owner-reported missing-header permission only within the existing
@@ -585,7 +595,7 @@ Pragma and leaves response semantics unspecified. Our conservative hold
 reports legacy-directive separately from explicit-restriction.
 
 On zero reuse stop both comparisons, audit charges and withdraw grants.
-Review retention and recognized names only. Check response-variation
+Review retention and recognized names only. Check variation failures
 against the fixed transport, clock-discrepancy against system time, and
 expired-freshness against age and transit. For missing-date, invalid-date,
 invalid-expires, duplicate-or-malformed, unsupported-directive,

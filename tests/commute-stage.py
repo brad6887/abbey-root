@@ -113,7 +113,10 @@ def simulated(product, params, *, headers_only=False):
         assert dict(params)==dict(transportMode='car', origin='32.79028,-97.34611',
             destination='32.74778,-97.32667', departureTime=departure, alternatives='0',
             **{'avoid[features]':'tollRoad','return':'summary'})
-        return 200,[('ETag','fictional-tag'),('Cache-Control','no-store, must-revalidate')],b''
+        meta=here.ResponseHeaders([here_preview.headers()[0],('ETag','fictional-tag'),
+            ('Vary','Origin, Access-Control-Request-Method'),('vary','Access-Control-Request-Headers')],
+            dict.fromkeys(here.SUPPORTED,'absent'))
+        return 200,meta,b''
 
     if product=='time_aware':
         row=here_preview.fixture(params)
@@ -123,7 +126,7 @@ def simulated(product, params, *, headers_only=False):
                 lat,lng=map(float,point.split(','))
                 section[side]['place']=dict(location=dict(lat=lat,lng=lng))
         headers=here.ResponseHeaders([here_preview.headers()[0],('Vary','Accept-Encoding')],
-                                     {'Accept-Encoding':'identity'})
+                                     {'accept-encoding':'fixed'})
         return 200,headers,json.dumps(row).encode()
     text=dict(params).get('q','')
     if '&' in text:
@@ -147,6 +150,8 @@ if sys.argv[1]=='serve':
         print('routine validated')
 
 """
+    if scenario=='landmark-blocked':
+        fake=fake.replace("('ETag','fictional-tag'),","('ETag','fictional-tag'),('Cache-Control','no-store'),")
     if scenario=='restricted':
         fake=fake.replace("('Vary','Accept-Encoding')","('Vary','Accept-Encoding, secret-input')")
     if scenario=='directory':
@@ -251,7 +256,7 @@ if sys.argv[1]=='serve':
         grant=dict(configuration=raw,release=release,units=1,expires=now+30,
                    token=grant['token'],purpose=action,application=approval)
         stage=private/'once.json'
-    if scenario=='landmark':
+    if scenario.startswith('landmark'):
         action=['landmark']
         grant=dict(configuration=raw,release=release,issued=now,expires=now+30,token=grant['token'],
                    purpose='landmark-v1',attempts=1,approved=['public-landmarks','dedicated-app-and-key',
@@ -264,28 +269,32 @@ if sys.argv[1]=='serve':
     prompts=[b'STAGE',b'RESOLVE',b'ROUTE-'+str(ident).encode()]
     if scenario=='legacy':
         prompts=[b'PROBE']
-    if scenario=='landmark':
+    if scenario.startswith('landmark'):
         prompts=[b'LANDMARK',b'SEND-ONE']
     try:
         rc,out=console(['/usr/bin/python3','-IB',str(base/'operator.py'),*action],prompts,scenario,ledger)
         assert not stage.exists()
         assert all(s.encode() not in out for s in (grant['token'],raw,canon,'fictional-placeholder','Sampleville'))
         assert b'Traceback' not in out and b'Fictional Street' not in out
-        if scenario in ('legacy','landmark'):
+        if scenario in ('legacy','landmark','landmark-blocked'):
             assert rc==0 and not prompts,(scenario,out[-120:])
-            if scenario=='landmark':
+            if scenario.startswith('landmark'):
                 assert b'"etagPresent": true' in out and b'fictional-tag' not in out
-                assert b'"reuseSeconds": 0' in out
+                assert out.count(b'absent-to-absent')==3
+                if scenario=='landmark-blocked':
+                    assert b'"reuseSeconds": 0' in out and b'explicit-restriction' in out
+                else:
+                    assert b'"retention": "eligible"' in out
             else:
                 assert b'"stop": 300' in out
             with sqlite3.connect(ledger) as db:
                 assert db.execute('SELECT count(*) FROM sessions').fetchone()==(1,)
-                assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+(1 if scenario=='landmark' else 2),)
+                assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+(1 if scenario.startswith('landmark') else 2),)
             print('PASS',scenario)
             return
         if scenario=='restricted':
             assert rc!=0 and not prompts and b'secret-input' not in out
-            assert b'"retention": "response-variation"' in out and b'"reuseSeconds": 0' in out
+            assert b'"retention": "unsupported-variation"' in out and b'"reuseSeconds": 0' in out
             with sqlite3.connect(ledger) as db:
                 assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+1,)
             print('PASS restricted variation, one reservation only')
@@ -324,7 +333,7 @@ if sys.argv[1]=='serve':
 if __name__=='__main__':
     if not __debug__ or os.getuid()!=0 or os.uname().nodename.split('.')[0]!='ubuntu-dev01':
         raise SystemExit('Use an isolated Ubuntu Dev test host')
-    for profile,case in [(1,'restricted'),(1,'points'),(2,'points'),(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
+    for profile,case in [(1,'restricted'),(1,'points'),(2,'points'),(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'landmark-blocked'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
             'bad-key','expired','counts','binding','consent','permissions','corrupt','interrupt','cancel-route','replay','directory','approval')]:
         with tempfile.TemporaryDirectory(dir='/run',prefix='commute-fixture-') as tmp:
             Path(tmp).chmod(0o711)
