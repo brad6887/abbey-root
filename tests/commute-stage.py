@@ -122,7 +122,9 @@ def simulated(product, params, *, headers_only=False):
             for side,point in zip(('departure','arrival'),points[i:i+2]):
                 lat,lng=map(float,point.split(','))
                 section[side]['place']=dict(location=dict(lat=lat,lng=lng))
-        return 200,here_preview.headers(),json.dumps(row).encode()
+        headers=here.ResponseHeaders([here_preview.headers()[0],('Vary','Accept-Encoding')],
+                                     {'Accept-Encoding':'identity'})
+        return 200,headers,json.dumps(row).encode()
     text=dict(params).get('q','')
     if '&' in text:
         streets=text.split(',')[0].split(' & ')
@@ -145,6 +147,8 @@ if sys.argv[1]=='serve':
         print('routine validated')
 
 """
+    if scenario=='restricted':
+        fake=fake.replace("('Vary','Accept-Encoding')","('Vary','Accept-Encoding, secret-input')")
     if scenario=='directory':
         fake+="if sys.argv[1]=='stage': os.environ['CREDENTIALS_DIRECTORY']='/invalid'\n"
     (code/'runtime.py').write_text(runtime.replace("if __name__ == '__main__':",fake+"\nif __name__ == '__main__':"))
@@ -164,7 +168,7 @@ if sys.argv[1]=='serve':
         for route in data['routes'].values():
             for point in route['points'].values():
                 point.update(source='independent',retention='authorized-private')
-    if scenario in ('routine','points'):
+    if scenario in ('routine','points','restricted'):
         for n,location_id in enumerate(data["locations"]):
             data["locations"][location_id]=dict(source='independent',retention='authorized-private',position=[10+n,15])
         for r in data['routes'].values():
@@ -195,7 +199,7 @@ if sys.argv[1]=='serve':
     grant=dict(configuration=raw,release=release,issued=now,expires=now+180,token=secrets.token_hex(16),
                profiles=[ident],geocodes=5 if ident==1 else 3,searches=2 if ident==1 else 1,
                resolution=consent('resolve'),routing=dict(date=day.isoformat(),attempts={str(ident):3},approval=consent('probe')))
-    if scenario=='points':
+    if scenario in ('points','restricted'):
         grant.update(geocodes=0, searches=0)
         for approval in (grant['resolution'],grant['routing']['approval']):
             approval['approved'][6]='independent-points'
@@ -279,6 +283,13 @@ if sys.argv[1]=='serve':
                 assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+(1 if scenario=='landmark' else 2),)
             print('PASS',scenario)
             return
+        if scenario=='restricted':
+            assert rc!=0 and not prompts and b'secret-input' not in out
+            assert b'"retention": "response-variation"' in out and b'"reuseSeconds": 0' in out
+            with sqlite3.connect(ledger) as db:
+                assert db.execute('SELECT monthly FROM counters').fetchone()==(baseline+1,)
+            print('PASS restricted variation, one reservation only')
+            return
         if scenario not in ('ok','points'):
             category={'bad-key':'key-delivery','expired':'grant-lifetime','counts':'resolution-counts',
                       'binding':'grant-binding','consent':'resolution-consent','replay':'session-claim',
@@ -300,6 +311,8 @@ if sys.argv[1]=='serve':
             used=db.execute('SELECT monthly FROM counters').fetchone()[0]
         print(ident,scenario,'rc',rc,'prompts',3-len(prompts),'claims',claims,'monthly',used)
         assert rc==0 and not prompts and claims==1 and used==baseline+(2 if scenario=='points' else 9 if ident==1 else 6)
+        assert out.count(b'"retention": "eligible"')>=2
+        assert out.count(b'"vary": ["accept-encoding"]')==2
         assert b'"route": "alternative"' in out if ident==1 else b'"route": "preferred"' in out
         assert b'"total": 1140' in out if ident==1 else b'"total": 1800' in out
         assert b'"tollScreen": "passed"' in out and b'"managedLaneScreen": "passed"' in out
@@ -311,7 +324,7 @@ if sys.argv[1]=='serve':
 if __name__=='__main__':
     if not __debug__ or os.getuid()!=0 or os.uname().nodename.split('.')[0]!='ubuntu-dev01':
         raise SystemExit('Use an isolated Ubuntu Dev test host')
-    for profile,case in [(1,'points'),(2,'points'),(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
+    for profile,case in [(1,'restricted'),(1,'points'),(2,'points'),(1,'routine'),(1,'legacy'),(1,'landmark'),(1,'ok'),(2,'ok')]+[(1,k) for k in (
             'bad-key','expired','counts','binding','consent','permissions','corrupt','interrupt','cancel-route','replay','directory','approval')]:
         with tempfile.TemporaryDirectory(dir='/run',prefix='commute-fixture-') as tmp:
             Path(tmp).chmod(0o711)

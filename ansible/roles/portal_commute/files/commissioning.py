@@ -1,7 +1,7 @@
 """Appliance-only commissioning. No provider data in the accounting journal."""
 from contextlib import closing
 from datetime import date, datetime, timezone
-from email.utils import parsedate_to_datetime, formatdate
+from email.utils import parsedate_to_datetime
 import re
 import sqlite3
 import time
@@ -11,7 +11,7 @@ import budget
 import here
 import locations
 import policy
-from acquisition import Limited, Restricted, lifetime
+from acquisition import Limited, Restricted, retention
 from policy import require, number, fields
 
 # Date evidence is day-level. Provider billing differs from attempted traffic.
@@ -90,24 +90,10 @@ def claim(path, token, now):
 def diagnostic(product, status, headers, sent, received):
     """Never echo arbitrary provider strings or parameters."""
     result = dict(product=product,http=status if type(status) is int and 100<=status<=599 else None)
-    if not isinstance(headers,list):
-        return result
-    for key,value in headers:
-        k = key.lower()
-        if k in ('date','expires'):
-            try:
-                result[k] = formatdate(parsedate_to_datetime(value).timestamp(),usegmt=True)
-            except Exception:
-                result[k] = 'invalid'
-        elif k=='age':
-            result[k] = int(value) if re.fullmatch('[0-9]{1,10}',value) else 'invalid'
-        elif k=='cache-control':
-            result[k] = [d if re.fullmatch(r'(?:public|private|no-cache|no-store|must-revalidate|proxy-revalidate|immutable|no-transform|(?:s-maxage|max-age)=[0-9]{1,10})',d)
-                         else 'other' for d in (v.strip().lower() for v in value.split(',')[:12])]
-    try:
-        result['reuseSeconds'] = lifetime(headers,sent,received,routing=product=='time_aware') if status==200 else 0
-    except Restricted:
-        result['reuseSeconds'] = 0
+    if status == 200:
+        result.update(retention(headers, sent, received, routing=product=='time_aware'))
+    else:
+        result.update(reuseSeconds=0,retention='http-error')
     return result
 
 
@@ -186,7 +172,9 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
             emit(dict(product=product,http=None,status='transport-failure'))
             raise
         status,headers,_=result
-        emit(diagnostic(product,status,headers,sent,clock()))
+        # Successful routing is evaluated once by the adapter with its actual clocks.
+        if product != 'time_aware' or status != 200:
+            emit(diagnostic(product,status,headers,sent,clock()))
         valid()
         return result
 
@@ -220,6 +208,7 @@ def staged(cfg, data, path, digest, release, grant, commission, confirm, emit,
             valid()
             checkpoint('route-comparison')
             adapter=here.Here(cfg,data,here.exchange,authorization=routing['approval'],purpose='probe')
+            adapter.report_retention=lambda decision: emit(dict(product='time_aware',http=200,**decision))
             adapter.cached_only=True
             adapter.resolver=resolver
             adapter.transport=lambda params:exchange('time_aware',params)

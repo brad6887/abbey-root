@@ -568,3 +568,26 @@ physical entrance suitability or every turn. Stop on a rejected preferred
 route. Omit unsafe or unmatched comparisons. Verify the ledger before
 and after each session and remove authority before restoring idle service.
 Routine authorization remains separate and disabled.
+
+### Fixed response variation for household routing
+
+Per [RFC 9111 section 4.1](https://www.rfc-editor.org/rfc/rfc9111#section-4.1),
+Vary governs matching. Only routing with verified Accept-Encoding identity
+and identity representation can accept Vary on that one field. Reject
+wildcards, additional dimensions and absent request evidence. A household
+result is confined to its own request and dashboard. No general cache.
+
+Apply the owner-reported missing-header permission only within the existing
+300-second local limit. Subtract corrected age including transport time.
+Earlier explicit limits win. No stale reuse or revalidation bypass.
+[Section 5.4](https://www.rfc-editor.org/rfc/rfc9111#section-5.4) deprecates
+Pragma and leaves response semantics unspecified. Our conservative hold
+reports legacy-directive separately from explicit-restriction.
+
+On zero reuse stop both comparisons, audit charges and withdraw grants.
+Review retention and recognized names only. Check response-variation
+against the fixed transport, clock-discrepancy against system time, and
+expired-freshness against age and transit. For missing-date, invalid-date,
+invalid-expires, duplicate-or-malformed, unsupported-directive,
+no-explicit-lifetime or internal-validation, reproduce offline before a
+fresh authorization. Never log raw headers, request URLs or route bodies.
