@@ -40,6 +40,7 @@
           - --no-legend
           - --plain
       register: failed_systemd_units
+      tags: [health_failed_units]
       changed_when: false
       failed_when: false
 
