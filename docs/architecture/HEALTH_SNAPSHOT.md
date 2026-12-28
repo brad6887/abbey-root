@@ -86,3 +86,78 @@ and 24-hour backup and release freshness limits against actual cadence.
    restricted consumer identity, read-only delivery, expiry and rollback.
    Exercise interruption, clock skew, source failure and recovery offline.
    The preview accepts simulation only. No production endpoint exists.
+
+## Offline failed-unit evidence (Phase 3A)
+
+The [Phase 3 inventory](../session-updates/2026-12-27-health-evidence.md)
+identifies the [existing task](../../ansible/playbooks/lab-check.yml)
+named Read failed systemd units. Its command result is registered as
+`failed_systemd_units`. The task deliberately suppresses play failure.
+Neither a successful play nor an empty diagnostic summary proves a zero.
+
+The [optional converter](../../scripts/health_units.py) reads one private
+JSON batch from standard input. From the repository root, run this synthetic
+example. It neither launches Ansible nor writes the preview file.
+
+```sh
+python3 -B -m scripts.health_units <<'JSON'
+{"expected":{"fixture":{"id":"h0001","zone":"UTC"}},"results":[
+  {"host":"fixture","failed_systemd_units":{
+    "cmd":["systemctl","--failed","--no-legend","--plain"],
+    "end":"2026-12-27 13:00:00.123456","rc":0,
+    "stdout":"","stdout_lines":[],"stderr":""}}]}
+JSON
+```
+
+The batch belongs to one invocation. Supply the expected cohort independently
+of responses. Each private key maps to a unique, stable opaque ID (h and four
+digits) and the target process time zone from trusted configuration. Keep IDs
+stable across renames and never recycle them. Accept 1–64 expected members and
+at most 256 KiB input. Each row pairs one expected host with its registered
+result or an explicit absence. The optional adapter has no automatic capture
+hook. Never persist or forward the raw batch.
+
+Output is sorted compact JSON with fixed source `lab-check/failed_systemd_units`,
+check `units`, a records map keyed by opaque ID and a complete flag.
+Complete means every expected member was measured, even when problems exist.
+
+| Record status | Interpretation |
+| --- | --- |
+| observed | Exact command, integer zero exit, no error output and consistent failed-unit rows. Only this state has a value, the count from 0 to 9999. |
+| command_failed | Failure flag or nonzero exit. Preserve command end when supplied. Never infer a count. |
+| unreachable | Target unavailable to the collector. No inference about power or failed units. |
+| skipped | Task did not measure anything. |
+| missing_result | Host row exists without the registered result. |
+| absent | Expected member has no row. |
+
+Reject malformed successful results, duplicate keys or rows, unknown hosts,
+ambiguous membership and invalid timestamps. Reject the batch without partial
+output or exception details. A rejected batch is an export failure. Retain
+the previous evidence only under its original freshness deadline.
+
+Require a trustworthy timestamp captured at command completion. Phase 3A
+validates the supplied Ansible `end` field as target-local wall time.
+It cannot authenticate the clock or establish controller provenance.
+Phase 3B must verify how Rocky binds completion time to the task and host.
+Record controller receipt separately from measurement time. Convert to Unix
+milliseconds in `at`, truncating sub-millisecond precision. Reject ambiguous
+or nonexistent local times. Never assign export time. Confirm zone and clock
+accuracy before live use. The snapshot boundary rejects future measurements.
+Compare adjacent days only with identical expected identities, mapping and
+check semantics and usable evidence on both days. Suppress comparison across
+membership changes even if totals match.
+
+### Consumer boundary
+
+The [offline tests](../../tests/test_health_units.py) project a fictional
+observed count through the existing v2 normalizer. Only a separately approved
+mapping may translate IDs to household aliases. Missing evidence must stay
+absent from v2 checks. Preserve reasons privately. Do not treat an observed
+count as proof of host or service health. No live identities enter the
+simulation contract. Keep per-run membership, provenance and times for
+future checks, validating each check with its own success criteria.
+
+Before commissioning, verify the actual registered shape and systemctl
+output across supported systems, trusted run membership and clocks, protected
+capture on Rocky, stale handling and authenticated publication. Normal lab
+output, collection schedule and browser access remain unchanged.
