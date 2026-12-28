@@ -1,0 +1,86 @@
+# Scoped Abbey Health observation
+
+Use the Abbey Root toolkit on the approved Rocky controller. This command
+performs one read-only failed-unit observation. It does not schedule checks,
+publish household data or authorize a live trial. Phase 3F validation uses
+fictional inputs only. The earlier Phase 3E operator trial used a manual
+launcher.
+
+## Local preflight
+
+From the reviewed Abbey Root checkout, use the following command.
+
+```sh
+abbey health observe --host ubuntu-dev01 --check failed-units --preflight-only
+```
+
+Preflight may create owner-only controller state directories and temporary
+configuration. It never prepares an intent or starts a managed task.
+It cannot verify SSH reachability, host keys, target clocks or live results.
+
+- Require a trusted, stable checkout and operator account on rocky-ansible01.
+  The hostname check limits placement. It does not authenticate an operator.
+  Do not change the checkout or run another writer during observation.
+- Use the controller Python with PyYAML, zone information and ansible-core.
+  The loader accepts Core 2.16 and 2.18 families. Tests used 2.16.16 on Rocky
+  and 2.18.19 on Ubuntu Dev. Use the normal operator SSH agent or default
+  keys, with a previously verified inventory address in known_hosts.
+- [Enrollment](../../config/health.yml) supplies the approved opaque ID and
+  source clock zone. The [inventory](../../ansible/inventory/hosts.yml)
+  remains authoritative for address and login. Only a single explicit
+  enrolled alias with one unambiguous connection definition is supported.
+  Reject patterns, groups and duplicate options. Never infer a fleet.
+- A private temporary one-host inventory and isolated Ansible configuration
+  exclude unrelated group variables and Vault. SSH is noninteractive with
+  strict host-key checking, no host-key updates, no multiplexing and no
+  connection retries. The scoped workflow uses the existing Python path on
+  the target, pipelining and no privilege escalation.
+- Before collection the command checks the callback implementation, exact
+  registered task, unmodified playbook and effective host and task listings.
+  It uses an explicit limit, health_failed_units tag and --skip-tags always
+  to exclude fact gathering. The default lab workflow remains independent.
+
+## Separately authorized operation
+
+Only after explicit approval for one invocation and a successful preflight,
+omit --preflight-only. This repeats the selection checks before execution.
+
+```sh
+abbey health observe --host ubuntu-dev01 --check failed-units
+```
+
+The [operator](../../scripts/health_observe.py) holds a nonblocking lock on
+the private observe directory through preflight, launch and verification.
+Existing evidence locks protect shorter file operations. The command creates
+the expected mapping when absent and rejects a conflicting mapping. It holds
+a new expectation in memory and enables the callback for the scoped child.
+No manual callback variables or marker preparation are required.
+
+The local terminal displays the requested alias and a bounded summary.
+Ansible streams stay private. No raw diagnostics are printed. A verified
+count says nothing about unrelated services or overall host health.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Preflight succeeded, or the observation was verified. A nonzero failed-unit count requires attention even with this exit. |
+| 1 | Scope, configuration, lock, collection, publication or verification failure. Never infer zero. |
+| 2 | Invalid command syntax, unsupported check or missing or repeated required options. |
+| 130 | Operator interruption or a subprocess exceeding its 60-second limit. |
+
+## Evidence and recovery
+
+The [execution contract](../architecture/HEALTH_SNAPSHOT.md#independent-execution-verification-phase-3d)
+defines the four-hour age limit, original measurement timestamps, private
+file checks and single-use identity. Retain only the current controller
+files under ~/.local/state/abbey-health with directories 0700 and files
+0600. Expiration withdraws evidence from use. It does not erase files.
+No database, report history service or dashboard delivery is involved.
+
+On contention, wait for the owner to finish. Do not remove locks or reuse
+an old intent. Check protected scope ownership, enrollment, plugin paths
+and effective selection locally if preflight fails. Investigate SSH trust
+out of band without weakening host verification. Treat missing results,
+unknown clocks, publication failures and expired evidence as unverified.
+If interrupted, a remote command may already have run. Do not retry
+automatically. Preserve previous evidence for diagnosis and obtain fresh
+authorization before another observation.

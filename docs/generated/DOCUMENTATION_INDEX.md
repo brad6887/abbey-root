@@ -99,6 +99,7 @@ domain-specific collections with dedicated discovery workflows.
 - [Network identity onboarding](../runbooks/network-identity-onboarding.md)
 - [Network Interface Migration](../runbooks/network-interface-migration.md)
 - [Plant Website Updates](../runbooks/PLANT_WEBSITE_UPDATES.md)
+- [Scoped Abbey Health observation](../runbooks/health-observe.md)
 
 ## Issues
 

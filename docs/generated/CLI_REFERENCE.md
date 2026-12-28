@@ -449,6 +449,30 @@ abbey git sync --check
 abbey git sync --limit ubuntu-dev01
 ```
 
+### `abbey health`
+
+Verify one scoped read-only observation on the Rocky controller.
+
+**Usage**
+
+```text
+abbey health observe --host HOST --check failed-units [--preflight-only]
+```
+
+**Subcommands**
+
+- `observe` - Validate one enrolled target and independently verify its failed-unit count.
+  - `abbey health observe --host HOST --check failed-units [--preflight-only]`
+  - `--host` - One enrolled inventory alias. Groups and patterns are rejected.
+  - `--check` - Required check name. Only failed-units is supported.
+  - `--preflight-only` - Validate local scope and prerequisites without contacting the target.
+
+**Examples**
+
+```text
+abbey health observe --host ubuntu-dev01 --check failed-units --preflight-only
+```
+
 ### `abbey lab`
 
 Inspect and manage Abbey Root lab infrastructure.

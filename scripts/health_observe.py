@@ -1,0 +1,234 @@
+"""Controller-only operator entry point. No implicit targets, retries or publication to clients."""
+import argparse
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+from scripts.health_consumer import consume
+from scripts.health_evidence import check_directory, locked, prepare, publish, read_private
+from scripts.health_units import COMMAND, convert
+
+ROOT = Path(__file__).resolve().parents[1]
+PLAY = ROOT / "ansible/playbooks/lab-check.yml"
+CALLBACKS = ROOT / "scripts/health_callbacks"
+TASK = "Read failed systemd units"
+TAG = "health_failed_units"
+CONTROLLER = "rocky-ansible01"
+
+
+class Rejected(Exception):
+    """Only fixed operator messages may cross this boundary."""
+
+
+def ensure(condition, reason):
+    if not condition:
+        raise Rejected(reason)
+
+
+class Options(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(2, "Target or check rejected. Specify one host and failed-units.\n")
+
+
+def arguments(args):
+    parser = Options(prog="abbey health", allow_abbrev=False)
+    subs = parser.add_subparsers(dest="command", required=True)
+    observe = subs.add_parser("observe", allow_abbrev=False, help="Verify one failed-unit count")
+    observe.add_argument("--host", required=True, action="append", metavar="HOST")
+    observe.add_argument("--check", required=True, action="append", choices=["failed-units"])
+    observe.add_argument("--preflight-only", action="store_true",
+                         help="Check local prerequisites and selection without contacting the host")
+    if args == ["help"]:
+        parser.print_help()
+        parser.exit()
+    opts = parser.parse_args(args)
+    if len(opts.host) != 1 or len(opts.check) != 1:
+        parser.error("duplicate")
+    return opts.host[0], opts.preflight_only
+
+
+def select(host):
+    reason = "Target selection rejected"
+    ensure(re.fullmatch(r"[a-z][a-z0-9-]{0,62}", host) and
+           host not in {"all", "ungrouped", "localhost"}, reason)
+    allowed = yaml.safe_load((ROOT / "config/health.yml").read_text())
+    ensure(host in allowed, reason)
+    groups = yaml.safe_load((ROOT / "ansible/inventory/hosts.yml").read_text())["all"]["children"]
+    ensure(host not in groups, reason)
+    # Enrollment groups can repeat an alias with no connection attributes.
+    matches = [group["hosts"][host] for group in groups.values()
+               if host in group.get("hosts", {}) and group["hosts"][host]]
+    ensure(len(matches) == 1 and set(matches[0]) == {"ansible_host", "ansible_user"}, reason)
+    connection = matches[0]
+    ensure(re.fullmatch(r"[a-z_][a-z0-9_-]*", connection["ansible_user"]), reason)
+    address = ipaddress.ip_address(connection["ansible_host"])
+    ensure(address.is_private and not address.is_loopback and not address.is_link_local
+           and not address.is_unspecified, reason)
+    scope = {host: allowed[host]}
+    convert(json.dumps(dict(expected=scope, results=[])).encode())
+    return scope, dict(connection, ansible_connection="ssh", ansible_python_interpreter="/usr/bin/python3")
+
+
+def check_play():
+    plays = yaml.safe_load(PLAY.read_text())
+    ensure(all(set(p) == {"name", "hosts", "gather_facts", "become", "tasks"}
+               and p["hosts"] == "all" and p["become"] is False for p in plays)
+           and plays[0]["name"] == "Check Abbey Root lab health", "Play scope rejected")
+    tagged = [(i, t) for i, play in enumerate(plays) for t in play["tasks"] if "tags" in t]
+    ensure(tagged == [(0, {"name": TASK, "ansible.builtin.command": {"argv": COMMAND},
+                          "register": "failed_systemd_units", "tags": [TAG],
+                          "changed_when": False, "failed_when": False})], "Task selection rejected")
+
+
+def invoke(args, env, folder):
+    with subprocess.Popen(args, cwd=folder, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          start_new_session=True) as proc:
+        try:
+            out, err = proc.communicate(timeout=60)
+        except BaseException:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            raise
+    return proc.returncode, out.decode(errors="replace"), bool(err)
+
+
+PROBE = """
+import sys
+from pathlib import Path
+from ansible import constants as c
+from ansible.plugins.loader import callback_loader
+from ansible.release import __version__
+cb = callback_loader.get('abbey_units')
+if not (tuple(__version__.split('.')[:2]) in (('2','16'), ('2','18'))
+        and c.HOST_KEY_CHECKING and c.DEFAULT_STDOUT_CALLBACK == 'default'
+        and c.CALLBACKS_ENABLED == ['abbey_units']
+        and Path(c.CONFIG_FILE).resolve() == Path(sys.argv[1])
+        and cb.CALLBACK_NEEDS_ENABLED and cb.CALLBACK_TYPE == 'aggregate'
+        and Path(cb._original_path).resolve() == Path(sys.argv[2])):
+    sys.exit(1)
+"""
+
+
+def preflight(folder, host, connection):
+    check_play()
+    inventory = folder / "single.yml"
+    inventory.write_text(yaml.safe_dump({"all": {"hosts": {host: connection}}}))
+    cfg = folder / "isolated.cfg"
+    cfg.write_text("[defaults]\nstdout_callback=default\nhost_key_checking=True\n"
+                   "retry_files_enabled=False\n[privilege_escalation]\nbecome=False\n")
+    env = dict(HOME=str(Path.home()), PATH="/usr/bin:/bin", LANG="C.UTF-8",
+               PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", ANSIBLE_CONFIG=str(cfg),
+               ANSIBLE_HOST_KEY_CHECKING="True", ANSIBLE_SSH_RETRIES="0", ANSIBLE_PIPELINING="True",
+               ANSIBLE_SSH_ARGS="-F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes "
+               "-o UpdateHostKeys=no -o ControlMaster=no -o ControlPath=none "
+               "-o ConnectTimeout=8 -o ConnectionAttempts=1",
+               ANSIBLE_NOCOLOR="1", ANSIBLE_CALLBACK_PLUGINS=str(CALLBACKS),
+               ANSIBLE_CALLBACKS_ENABLED="abbey_units")
+    if os.environ.get("SSH_AUTH_SOCK"):
+        env["SSH_AUTH_SOCK"] = os.environ["SSH_AUTH_SOCK"]
+    rc, _, err = invoke([sys.executable, "-c", PROBE, str(cfg),
+                         str(CALLBACKS/"abbey_units.py")], env, folder)
+    ensure(not rc and not err, "Ansible configuration or callback unavailable")
+    cmd = [sys.executable, "-m", "ansible.cli.playbook", "-i", str(inventory),
+           "--limit", host, "--tags", TAG, "--skip-tags", "always", str(PLAY)]
+    rc, output, err = invoke(cmd+["--list-hosts"], env, folder)
+    hosts = re.findall(r"hosts \((\d+)\):\s+(\S+)", output)
+    ensure(not rc and not err and hosts == [("1", host)]*3, "Effective target rejected")
+    rc, output, err = invoke(cmd+["--list-tasks"], env, folder)
+    tasks = [s.strip() for s in output.splitlines() if "TAGS:" in s and "play #" not in s]
+    ensure(not rc and not err and tasks == [TASK+"\tTAGS: ["+TAG+"]"], "Effective tasks rejected")
+    return cmd, env
+
+
+def summary(result, rc):
+    status = result["status"]
+    if status == "partial":
+        status = next(iter(result["checks"].values()))
+    if status == "verified" and rc == 0:
+        count = next(iter(result["records"].values()))["value"]
+        print("Execution: Verified\nCoverage: Complete\nEvidence: Current")
+        label = "unit" if count == 1 else "units"
+        print(f"Result: {count} failed {label}" + (" (attention required)" if count else ""))
+        return 0
+    messages = {"command_failed": "Observation command failed", "unreachable": "Host unreachable",
+                "skipped": "Observation skipped", "missing_result": "Missing task result",
+                "absent": "Incomplete inventory coverage", "missing": "No new evidence",
+                "busy": "Evidence busy", "clock_uncertain": "Clock uncertain",
+                "stale": "Evidence expired", "interrupted": "Interrupted or unpublished",
+                "superseded": "Execution identity superseded", "verified": "Ansible execution failed"}
+    print("Execution: Unverified\nResult: " + messages.get(status, "Evidence verification failed"))
+    return 1
+
+
+def check_scope(state, scope, dry):
+    # The trial used a fresh directory. Never replace an unrelated private mapping.
+    with locked(state):
+        try:
+            existing = read_private(state, "expected.json")
+        except FileNotFoundError:
+            ensure(not (state/"expected.json").is_symlink(), "Unsafe scope file")
+            if not dry:
+                publish(state, scope, "expected.json")
+        else:
+            ensure(existing == scope, "Conflicting protected scope")
+
+
+def observe(host, dry):
+    ensure(socket.gethostname().split(".")[0] == CONTROLLER, "Approved Rocky controller required")
+    scope, connection = select(host)
+    state = Path.home()/".local/state/abbey-health"
+    guard = state/"observe"
+    for path in (state, guard):
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        check_directory(path)
+    print(f"Abbey Health Observation\nHost: {host}\nCheck: failed-units", flush=True)
+    with locked(guard), tempfile.TemporaryDirectory(dir=guard) as tmp:
+        before = PLAY.read_bytes()
+        cmd, env = preflight(Path(tmp), host, connection)
+        ensure(before == PLAY.read_bytes(), "Playbook changed during preflight")
+        check_scope(state, scope, dry)
+        if dry:
+            print("Preflight passed. No observation attempted.")
+            return 0
+        token = prepare(state)
+        ensure(token.expected == (scope[host]["id"],), "Execution scope changed")
+        env["ABBEY_HEALTH_RUN"] = token.run
+        rc, _, _ = invoke(cmd, env, Path(tmp))
+        if rc < 0:
+            raise KeyboardInterrupt
+        return summary(consume(state, token), rc)
+
+
+def main():
+    host, dry = arguments(sys.argv[1:])
+    os.umask(0o077)
+    try:
+        return observe(host, dry)
+    except Rejected as exc:
+        print(str(exc), file=sys.stderr)
+    except BlockingIOError:
+        print("Observation active or evidence locked", file=sys.stderr)
+    except (KeyboardInterrupt, subprocess.TimeoutExpired):
+        print("Observation interrupted or timed out", file=sys.stderr)
+        return 130
+    except Exception:
+        print("Configuration, storage or evidence failure", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    signal.signal(signal.SIGHUP, signal.default_int_handler)
+    sys.exit(main())

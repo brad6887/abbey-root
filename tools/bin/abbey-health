@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# COMMAND: health
+# DESCRIPTION: Verify a single explicitly scoped Abbey Health observation.
+set -eu
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.."
+exec python3 -EBs -m scripts.health_observe "$@"

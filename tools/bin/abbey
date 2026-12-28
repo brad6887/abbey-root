@@ -127,6 +127,11 @@ case "$command" in
     "$ABBEY_TOOLKIT_ROOT/tools/bin/abbey-contributor" "$@"
     ;;
 
+  health)
+    shift
+    exec "$ABBEY_TOOLKIT_ROOT/tools/bin/abbey-health" "$@"
+    ;;
+
   lab)
     shift
     "$ABBEY_TOOLKIT_ROOT/tools/bin/abbey-lab" "$@"
