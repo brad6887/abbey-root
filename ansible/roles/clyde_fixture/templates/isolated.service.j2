@@ -1,0 +1,56 @@
+[Unit]
+Description=Clyde isolated synthetic {{ item }}
+BindsTo={{ name }}-{{ item }}-uid.service
+After={{ name }}-{{ item }}-uid.service
+StartLimitIntervalSec=60
+StartLimitBurst=4
+{% if item != 'relay' %}
+JoinsNamespaceOf={{ name }}-relay.service
+After={{ name }}-relay.service
+{% endif %}
+
+[Service]
+Type=exec
+User={{ ids[item] }}
+Group={{ ids[peers.get(item, item)] }}
+RuntimeDirectory={{ name }}-{{ item }}
+RuntimeDirectoryMode=0750
+UMask=0077
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=8
+KillMode=mixed
+RuntimeMaxSec=180
+TasksMax={{ 64 if item == 'worker' else 24 }}
+CPUQuota={{ '200%' if item == 'worker' else '50%' }}
+MemoryMax={{ '1536M' if item == 'worker' else '128M' }}
+MemorySwapMax=0
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+CapabilityBoundingSet=
+StandardOutput=null
+StandardError=null
+BindReadOnlyPaths={{ workspace }}/code:/run/{{ name }}-code {{ workspace }}/passwd:/etc/passwd
+{% if item == 'proxy' %}
+ExecStart=/usr/bin/env /run/{{ name }}-code/nginx -e stderr -c /run/{{ name }}-code/nginx.conf
+{% elif item in peers %}
+LoadCredential=key:{{ workspace }}/private/{{ item }}
+LoadCredential=pins:{{ workspace }}/private/{{ item }}.pins
+ExecStart=/usr/bin/python3 -IB /run/{{ name }}-code/isolated_service.py {{ item }} {{ ids[peers[item]] }} {{ targets[item] }}@127.0.0.1 {{ ports[targets[item]] }}
+{% else %}
+LoadCredential=allowed:{{ workspace }}/private/{{ item }}.allowed
+LoadCredential=host:{{ workspace }}/private/{{ item }}
+ExecStart=/usr/sbin/sshd -D -e -f /run/{{ name }}-code/{{ item }}.conf
+{% endif %}

@@ -1,0 +1,8 @@
+---
+- name: Render disposable Clyde services only
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  roles:
+    - clyde_fixture

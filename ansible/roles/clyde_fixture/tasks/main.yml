@@ -1,0 +1,30 @@
+---
+- name: Require isolated local rendering
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'localhost'
+      - ansible_connection == 'local'
+      - name is match('^clyde-[0-9a-f]{10}$')
+      - workspace is match('^/tmp/clyde-[a-z0-9_]+$')
+      - ids.values() | unique | length == 5
+      - ids.values() | min >= 61184
+
+- name: Render private loopback SSH entry points
+  ansible.builtin.template:
+    src: sshd.conf.j2
+    dest: "{{ workspace }}/code/{{ item }}.conf"
+    mode: '0644'
+  loop: [relay, dialogue]
+
+- name: Render units for transient verification
+  ansible.builtin.template:
+    src: isolated.service.j2
+    dest: "{{ workspace }}/{{ name }}-{{ item }}.service"
+    mode: '0644'
+  loop: [relay, dialogue, worker, broker, proxy]
+
+- name: Render exact synthetic nginx routes
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ workspace }}/code/nginx.conf"
+    mode: '0644'
