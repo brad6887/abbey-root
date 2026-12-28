@@ -25,7 +25,7 @@ ROOT = Path('/etc/glass-commute/current')
 ROUTINE_DIRECTORY = Path('/run/credentials/glass-commute.service')
 COMMISSION_DIRECTORY = Path('/run/credentials/glass-commute-commission.service')
 LEDGER = Path('/var/lib/glass-commute/account.sqlite')
-CAPS = dict(daily=75, monthly=1000, daily_units=75, monthly_units=1000, warn_percent=75)
+CAPS = dict(daily=100, monthly=2000, daily_units=100, monthly_units=2000, warn_percent=75)
 
 
 def configuration(root, owner=0):
@@ -39,6 +39,7 @@ def configuration(root, owner=0):
         files.append(path.read_bytes())
     cfg = policy.validate(json.loads(files[0]))
     data = here.check(cfg, json.loads(files[1]))
+    require(cfg['budget']['zone'] == 'UTC')
     require(all(cfg['budget'][k] <= limit for k, limit in CAPS.items()))
     require(set(data['routes']) == {'1', '2'})
     return cfg, data, hashlib.sha256(b'\0'.join(files)).hexdigest()

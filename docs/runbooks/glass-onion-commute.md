@@ -306,6 +306,64 @@ leave the API disabled, retain the ledger and recover the reviewed release.
 Keep private generations only while authorized. Revoke old approvals on
 every configuration, release or credential change.
 
+## Coordinated morning upgrade (pending authorization)
+
+For an existing commissioned appliance, follow this order outside all monitoring
+windows. Do not use commissioning probes or initialize accounting.
+
+1. Use the release and provisioning commands above with **both** example rev
+   assignments replaced by the final approved Glass Onion commit. Record the
+   approved Abbey Root wrapper revision too. Use clean builds only, never the
+   zero-revision fixture. Verify the complete bundle SHA and pinned module set.
+   Build and verify the [portal](glass-onion.md) from the matching revision.
+   On Rocky require strict host keys and only glass-onion in the limit. Check
+   commute and portal status, retained dashboard ID, runtime revision and SHA,
+   and recoverable matching private pair. Compare against the last baseline
+   (dashboard 2c7ff16, commute 480cf0c). Stop on drift or missing rollback inputs.
+2. With maintenance approval run `commute disable --check`, `commute disable`
+   and `commute status`. Confirm stopped, disarmed and no commissioning grant.
+   On the private console run `control digests` and `control audit` and record
+   aggregate and product balances and UTC periods privately. Never change
+   ledger state for this upgrade. Follow provision then deploy above, checking
+   previews and repeats. Only the commute API needs downtime.
+3. After explicit profile and spending approval prepare a new root-private
+   pair by the Private installation procedure. On the protected console
+   independently construct the expected objects from the retained originals.
+   Change only both profiles' adaptive.grace_minutes to 15 and the daily,
+   daily_units, monthly and monthly_units fields in budget and
+   products.time_aware to 100, 100, 2000 and 2000 respectively. Require UTC
+   and warn_percent 75. Reject duplicate keys. Compare sorted canonical JSON
+   of each candidate with its expected object including types and array order.
+   Emit pass/fail only. Verify departures 07:30 and 07:45 Central, five minutes
+   of coffee for Brad and no stop for Suzy. Preserve every route, point,
+   exclusion, holiday, workday, vacation, product weight and other product cap.
+   Use `control install`, repeat for unchanged, then `control digests` and
+   `control audit`. Keep fingerprints private.
+4. Run `commute start --check`, `commute start`, `commute status`. Verify
+   disarmed passive reads and unchanged reservations. Use the portal candidate
+   check and deploy commands only, with no proxy change. Reload the kiosk page,
+   check the inert Traffic view, credits, weather and warning availability.
+   Avoid restarting nginx, kiosk, display, Calendar or unrelated services.
+5. Stop only the inert API with `commute stop --check` then `commute stop`.
+   Recheck accounting. Require renewed consent for schedules, retention and
+   limits before following Routine authority and recovery above with a fresh
+   release/config-bound routine.json, ENABLE-ROUTINE and separate service
+   enablement approval. Check status and passive reads. Next shared morning
+   verify Region C, independent original times, historical labels without
+   advice, credits and warning priority. Expect five-minute slots from
+   departure through +10, none at or after 07:45 for Brad or 08:00 for Suzy.
+   Compare same-period read-only balances with 68 normal attempts, accounting
+   separately for retries and checking for zero search/geocoding increments.
+6. On failure disable and verify withdrawal as in step 2. **Before selecting
+   the old runtime**, restore both original private inputs with the new runtime
+   using `control install` and check digests. Installation validates the current
+   pair too, and the old runtime rejects raised budgets. If still on original
+   inputs verify rather than replacing them. Set rev and sha to the retained
+   pair, run `commute rollback --check` then `commute rollback` and audit.
+   Restore the matching portal with its rollback procedure, reload and verify
+   the disarmed API. Keep all reservations even if earlier limits block calls.
+   Leave disabled on any mismatch. Re-arming always requires fresh approval.
+
 ## Production readiness sequence
 
 1. With separate authorization provision disarmed, verify no workers,

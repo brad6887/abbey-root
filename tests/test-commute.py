@@ -769,6 +769,66 @@ class Deployment(unittest.TestCase):
         with self.assertRaises(ValueError):
             runtime.configuration(self.root,os.getuid())
 
+    def test_household_budget_generation(self):
+        data = here_preview.addresses()
+        self.cfg['budget'].update(daily=100, monthly=2000, daily_units=100, monthly_units=2000)
+        data['products']['time_aware'].update({k:self.cfg['budget'][k] for k in runtime.budget.KEYS})
+        for profile, departure in zip(self.cfg['profiles'], ('07:30', '07:45')):
+            profile['departure'] = departure
+            profile['adaptive']['grace_minutes'] = 15
+
+        def validate():
+            for name, obj in [('profiles', self.cfg), ('routing', data)]:
+                path = self.root/(name+'.json')
+                path.write_text(json.dumps(obj))
+                path.chmod(0o640)
+            return runtime.configuration(self.root, os.getuid())
+
+        cfg, routing, _ = validate()
+        self.assertEqual((cfg, routing), (self.cfg, data))
+        for key in (*runtime.budget.KEYS, 'warn_percent'):
+            self.cfg['budget'][key] += 1
+            with self.assertRaises(ValueError):
+                validate()
+            self.cfg['budget'][key] -= 1
+        data['products']['search']['daily'] += 1
+        with self.assertRaises(ValueError):
+            validate()
+
+    def test_retained_household_bundle(self):
+        revision = '480cf0c771617a22db855cd588dffce22cb18128'
+        files = {n:subprocess.check_output(['git','-C',APP,'show',revision+':commute/'+n],
+                                          text=True) for n in release.NAMES}
+        for n in ('runtime.py', 'commissioning.py'):
+            files[n] = subprocess.check_output(['git','-C',ROOT,'show',
+                '480244c:ansible/roles/portal_commute/files/'+n], text=True)
+        body = json.dumps([revision, files], sort_keys=True, separators=(',', ':')).encode()
+        digest = hashlib.sha256(body).hexdigest()
+        self.assertEqual(digest, 'b8edb5f742eefa2e2486b610f06b8f33a4813c839aab25bbbd1bac06b7f8657e')
+        with self.assertRaises(ValueError):
+            release.verify(body, revision, digest)
+        self.assertEqual(release.verify(body, revision, digest, retained=True), files)
+        saved = self.path.read_bytes()
+        old = self.root/'releases'/digest
+        old.mkdir(parents=True)
+        (old/'bundle').write_bytes(body)
+        for name, source in files.items():
+            (old/name).write_text(source)
+        (self.root/'current').symlink_to(old)
+        (self.root/'candidate').write_bytes(BODY)
+        with patch.object(Path, 'replace', side_effect=OSError):
+            with self.assertRaises(OSError):
+                release.switch(self.root, 'deploy', REV, SHA)
+        self.assertEqual((self.root/'current').resolve(), old)
+        self.assertEqual(release.switch(self.root, 'deploy', REV, SHA), 'switch')
+        self.assertEqual(release.switch(self.root, 'deploy', REV, SHA), 'unchanged')
+        self.assertEqual(release.switch(self.root, 'rollback', revision, digest), 'switch')
+        self.assertEqual(self.path.read_bytes(), saved)
+        files['service.py'] += '\n# unexpected drift'
+        changed = json.dumps([revision, files]).encode()
+        with self.assertRaises(ValueError):
+            release.verify(changed, revision, hashlib.sha256(changed).hexdigest(), retained=True)
+
     def test_upgrade_interruption_and_rollback(self):
         self.probe()
         saved=self.path.read_bytes()
