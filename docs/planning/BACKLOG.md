@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 206 complete · 261 pending · 467 total
+> **Backlog Status:** 206 complete · 262 pending · 468 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -187,6 +187,7 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [ ] Establish reliable internal access to public proxied services through Abbey DNS.
 - [ ] Finalize the infrastructure naming strategy and add friendly DNS service records.
 - [ ] Enhance `abbey-status` with Docker health, disk usage, and service summaries.
+- [ ] Abbey Health Phase 3 — Authoritative Observation Export. Review observation schedules and coverage before implementing the [live commissioning gate](../architecture/HEALTH_SNAPSHOT.md#live-commissioning-gate).
 - [ ] Create `abbey infrastructure review`.
 - [ ] Manage infrastructure systemd units and automation scripts from the Abbey repository.
 - [ ] Deploy infrastructure services through Ansible.

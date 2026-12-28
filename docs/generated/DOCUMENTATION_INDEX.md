@@ -62,6 +62,7 @@ domain-specific collections with dedicated discovery workflows.
 - [edge01 Commissioning](../architecture/EDGE01_COMMISSIONING.md)
 - [Glass Onion display management](../architecture/GLASS_ONION_DISPLAY.md)
 - [Glass Onion local hosting](../architecture/GLASS_ONION_HOSTING.md)
+- [Household health snapshot](../architecture/HEALTH_SNAPSHOT.md)
 - [Methodology](../architecture/METHODOLOGY.md)
 - [Recommendation Algorithm](../architecture/RECOMMENDATION_ALGORITHM.md)
 - [Recurring Review Registry](../architecture/RECURRING_REVIEW_REGISTRY.md)
