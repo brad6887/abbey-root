@@ -175,7 +175,7 @@ remote transfer. Only synthetic events have been exercised.
 For a future authorized single execution, the trusted controller process
 would need the checkout root on PYTHONPATH, scripts/health_callbacks on
 ANSIBLE_CALLBACK_PLUGINS and abbey_units in ANSIBLE_CALLBACKS_ENABLED.
-Keep these process-local. Do not enable globally. Validate the checkout
+Also supply the independent run identifier described below. Keep these process-local. Do not enable globally. Validate the checkout
 and plugin search path before any operational use.
 
 At playbook start the callback recognizes only this checkout's lab-check.yml
@@ -249,33 +249,13 @@ on PATH and ABBEY_SYNTHETIC_CONTROLLER=1. The real lab play is never the
 test target. See the [controller session](../session-updates/2026-12-27-health-controller.md)
 for versions and evidence.
 
-### Matching the two private files
+### Marker and result
 
-Use one writer. The callback assigns a new UUID per recognized playbook
-invocation. Before reading the private mapping it atomically replaces
-run.json with run, started (controller Unix milliseconds) and status
-started. After validating the mapping it replaces this marker with status
-collecting and sorted expected opaque IDs. The marker describes the start
-of the attempt. It deliberately stays unchanged at completion.
-
-Final statistics publish units.json atomically. This is the commit point
-for that attempt. Both files use the same ownership, mode and size limits.
-No changes to the Phase 3A input or household v2 contract are required.
-
-1. Require a newly observed collecting marker for the intended invocation.
-   If activation or the initial marker write fails, an old pair could still
-   match. Absence of a new identity means no evidence for this invocation.
-2. Require identical run, started and expected fields in marker and result,
-   and exactly those record IDs. Check the marker again after reading.
-   Reject legacy, malformed or changed pairs. A UUID correlates files and
-   does not authenticate their origin.
-3. Without a matching final result the run is pending while in progress.
-   After exit classify it as interrupted or unpublished. A hard stop cannot
-   reliably record its cause. Never relabel the retained result as current.
-4. A matching partial result has incomplete coverage. A clock_uncertain
-   result has coverage but at least one completion before start. Only
-   completed indicates full coverage without detected clock reversal.
-   It can still contain failed units. Do not infer health from complete.
+Phase 3C introduced run.json and units.json. The marker records collection
+start and the sorted opaque membership. The final statistics callback
+atomically replaces the result file. The marker stays unchanged at completion.
+Phase 3D moves identity assignment ahead of producer startup. Never use
+a historical pair alone, even if the two files agree.
 
 The target clock label target_wall identifies converted command end.
 A completion before started retains its original at and sets before_start.
@@ -284,3 +264,65 @@ or ambiguous target wall time rejects publication. The generated value is
 sampled when final statistics trigger export, before the file rename.
 Ordering alone cannot prove clock accuracy. Validate remote time zones,
 clock offsets, run binding and evidence age independently before live use.
+
+
+## Independent execution verification (Phase 3D)
+
+The [caller contract](../../scripts/health_evidence.py) and
+[consumer](../../scripts/health_consumer.py) are local Python interfaces.
+The [controller fixture](../../tests/test_health_controller.py) exercises
+the launch sequence without managed hosts. No operational launcher exists.
+
+### Before each attempt
+
+1. Clear the caller's previous expectation and any cached projection **before**
+   trying to prepare. Call prepare(directory) with a trusted controller state
+   directory. On any error, abort that launch and report unavailable. Even a
+   matching old intent, marker and result cannot prove a new attempt.
+2. Keep the returned immutable expectation in memory. It binds a fresh UUID4,
+   issuance time, exact sorted opaque IDs and a private digest of the full
+   validated expected mapping, including target zones. The digest detects scope
+   drift and is never exported to the household. No UUID supplied by a producer
+   or discovered on disk may substitute for this handle.
+3. Pass only its run string via ABBEY_HEALTH_RUN in the opt-in callback
+   process environment. The callback verifies the pending intent and mapping,
+   claims it once, then publishes the collecting marker. A missing handle on
+   consumer restart requires a new attempt. Do not recover intent from disk.
+
+### Publication and reading
+
+Preparing, claiming, final publication and reading take short nonblocking
+exclusive advisory locks on the same private Linux directory. Collection
+itself holds no lock. A newer preparation supersedes earlier attempts.
+Before replacing units.json a callback must still own the claimed intent
+and marker. A late writer fails closed. Contention never licenses reuse.
+Use a single trusted account on local storage with stable parent directories.
+Locks require cooperating writers. Neither UUIDs nor digests authenticate a
+hostile writer with the same privileges.
+
+After the attempt exits, call consume(directory, expectation). It verifies
+the independently held identity, reads the marker and result and rechecks
+the marker and intent under lock. Reads require single-link regular files
+at mode 0600 under an owner-only 0700 directory, with 16 KiB per file.
+Duplicate keys, inconsistent record sets, unexpected fields or values,
+invalid order and mismatched status cannot yield verified observations.
+
+| Outcome | Consumer behavior |
+| --- | --- |
+| missing, superseded, interrupted | No caller handle, no claim, displaced intent or no matching final publication. Withhold counts. |
+| busy, invalid | No safe read. Withhold counts and investigate contention or malformed evidence. |
+| partial, clock_uncertain | Retain per-ID classifications only. No positive projection from this batch. |
+| stale | Issuance or an original measurement is at least four hours old. A later export cannot reset age. |
+| verified | All expected counts are usable at read time. Nonzero counts still indicate problems. |
+
+Times must satisfy issuance ≤ start ≤ receipt ≤ generation ≤ read time.
+The target completion must be no later than receipt. Completions before
+start must carry an uncertainty flag. Recheck on consumption and withdraw
+expired results. No report timestamp can certify target clock accuracy.
+
+The fixture-only synthetic_day adapter passes just approved fictional
+system aliases, units counts and original at times through v2 normalize.
+Unverified input yields an empty systems map. No host availability or
+other checks are inferred. Real inventory approval, controller launch
+ownership, trusted clocks, authenticated delivery and any live collection
+require separate commissioning.

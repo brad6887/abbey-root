@@ -9,6 +9,9 @@ import tempfile
 import time
 import unittest
 
+from scripts.health_evidence import prepare
+from scripts.health_consumer import consume
+
 ROOT = Path(__file__).resolve().parents[1]
 ACTION = """
 from ansible.plugins.action import ActionBase
@@ -51,7 +54,7 @@ class Controller(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             for name in ("scripts/health_callbacks/abbey_units.py",
-                         "scripts/health_units.py", "scripts/health_snapshot.py"):
+                         "scripts/health_evidence.py", "scripts/health_units.py", "scripts/health_snapshot.py"):
                 (base/name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT/name, base/name)
             actions = base/"actions"
@@ -88,7 +91,10 @@ class Controller(unittest.TestCase):
             run()
             self.assertFalse(marker.exists() or data.exists())
             env["ANSIBLE_CALLBACKS_ENABLED"] = "abbey_units"
+            token = prepare(state)
+            env["ABBEY_HEALTH_RUN"] = token.run
             run()
+            self.assertEqual(consume(state, token)["status"], "verified")
             saved = data.read_bytes()
             report = json.loads(saved)
             self.assertEqual(report["run"], json.loads(marker.read_bytes())["run"])
@@ -102,6 +108,8 @@ class Controller(unittest.TestCase):
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
                 self.assertNotRegex(path.read_text(), "fixture|PRIVATE_LABEL|systemctl|synthetic.service")
             (base/"pause").touch()
+            token = prepare(state)
+            env["ABBEY_HEALTH_RUN"] = token.run
             proc = subprocess.Popen(cmd, cwd=base, env=env, start_new_session=True,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
@@ -116,8 +124,12 @@ class Controller(unittest.TestCase):
                 proc.wait(timeout=10)
             self.assertNotEqual(json.loads(marker.read_bytes())["run"], report["run"])
             self.assertEqual(data.read_bytes(), saved)
+            self.assertEqual(consume(state, token)["status"], "interrupted")
             (base/"pause").unlink()
+            token = prepare(state)
+            env["ABBEY_HEALTH_RUN"] = token.run
             run()
+            self.assertEqual(consume(state, token)["status"], "verified")
             restored = json.loads(data.read_bytes())
             self.assertEqual(restored["run"], json.loads(marker.read_bytes())["run"])
             self.assertNotEqual(restored["run"], report["run"])

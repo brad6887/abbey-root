@@ -2,15 +2,12 @@
 import json
 import os
 from pathlib import Path
-import stat
-import tempfile
-import time
-import uuid
 
 from ansible.plugins.callback import CallbackBase
 
 from scripts.health_snapshot import require
-from scripts.health_units import MAX_BYTES, convert, unique
+from scripts.health_units import MAX_BYTES, convert
+from scripts.health_evidence import claim, locked, now_ms, publish, read_private
 
 PLAYBOOK = Path(__file__).resolve().parents[2] / "ansible/playbooks/lab-check.yml"
 REGISTER = "failed_systemd_units"
@@ -18,62 +15,18 @@ FIELDS = ("cmd", "end", "rc", "stdout", "stdout_lines", "stderr", "stderr_lines"
           "failed_when_result", "failed", "skipped", "unreachable")
 
 
-def now_ms():
-    return time.time_ns() // 1_000_000
-
-
-def private(info, mode):
-    require(info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == mode)
-
-
-def check_directory(directory):
-    info = directory.lstat()
-    require(stat.S_ISDIR(info.st_mode))
-    private(info, 0o700)
-
-
-def read_scope(directory):
-    check_directory(directory)
-    fd = os.open(directory / "expected.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as stream:
-        info = os.fstat(fd)
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
-        private(info, 0o600)
-        raw = stream.read(16385)
-    require(len(raw) <= 16384)
-    return json.loads(raw.decode("utf8"), object_pairs_hook=unique)
-
-
-def publish(directory, evidence, name="units.json"):
-    check_directory(directory)
-    data = json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
-    require(len(data) <= 16384)
-    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as stream:
-        path = Path(stream.name)
-        try:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-            os.replace(path, directory / name)
-        finally:
-            path.unlink(missing_ok=True)
-
-
 class Handoff:
     def __init__(self, directory):
         self.directory = directory
-        self.run = str(uuid.uuid4())
-        self.started = now_ms()
-        # Invalidate an earlier success before reading this run's private scope.
-        publish(directory, dict(schema=1, run=self.run, started=self.started,
-                                status="started"), "run.json")
-        self.expected = read_scope(directory)
-        # Validate the independently supplied cohort before the first play.
-        self.report = json.loads(convert(json.dumps(
-            {"expected": self.expected, "results": []}).encode()))
-        self.expected_ids = sorted(self.report["records"])
-        publish(directory, dict(schema=1, run=self.run, started=self.started,
-                                expected=self.expected_ids, status="collecting"), "run.json")
+        with locked(directory):
+            self.started = now_ms()
+            self.intent, self.expected, self.report = claim(
+                directory, os.environ.get("ABBEY_HEALTH_RUN"), self.started)
+            self.run = self.intent["run"]
+            self.expected_ids = self.intent["expected"]
+            self.marker = dict(schema=1, run=self.run, started=self.started,
+                               expected=self.expected_ids, status="collecting")
+            publish(directory, self.marker, "run.json")
         self.remaining = MAX_BYTES
         self.seen = set()
 
@@ -122,12 +75,13 @@ class Handoff:
         complete = all(r["status"] == "observed" for r in records)
         uncertain = any(r.get("before_start") for r in records)
         status = "partial" if not complete else "clock_uncertain" if uncertain else "completed"
-        # A single atomic rename commits the outcome. The start marker remains
-        # independent so a crash cannot assign this run to a previous report.
-        publish(self.directory, dict(self.report, schema=1, run=self.run,
-                                     started=self.started, generated=generated,
-                                     expected=self.expected_ids, status=status,
-                                     complete=complete))
+        with locked(self.directory):
+            require(read_private(self.directory, "intent.json") == self.intent)
+            require(read_private(self.directory, "run.json") == self.marker)
+            publish(self.directory, dict(self.report, schema=1, run=self.run,
+                                         started=self.started, generated=generated,
+                                         expected=self.expected_ids, status=status,
+                                         complete=complete))
 
 
 class CallbackModule(CallbackBase):

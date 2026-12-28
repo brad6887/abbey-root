@@ -1,0 +1,112 @@
+"""Verify failed-unit evidence against a caller-held expectation after execution."""
+from scripts.health_evidence import Expectation, FRESH_MS, locked, now_ms, read_private
+from scripts.health_snapshot import normalize, require
+from scripts.health_units import SOURCE
+
+
+def timestamp(value):
+    require(type(value) is int and 0 < value < 2**53)
+    return value
+
+
+def validate_record(row, start, generated):
+    require(type(row) is dict)
+    status = row.get("status")
+    fields = {"status"}
+    if status in ("absent", "missing_result"):
+        require(row.keys() == fields)
+        return
+    require(status in ("observed", "skipped", "unreachable", "command_failed"))
+    fields.add("received")
+    received = timestamp(row.get("received"))
+    require(start <= received <= generated)
+    if status == "observed":
+        fields.add("value")
+        require(type(row.get("value")) is int and 0 <= row["value"] <= 9999)
+        require("at" in row)
+    if "at" in row:
+        require(status in ("observed", "command_failed"))
+        fields.update(("at", "clock"))
+        require(timestamp(row["at"]) <= received and row.get("clock") == "target_wall")
+        if row["at"] < start:
+            fields.add("before_start")
+            require(row.get("before_start") is True)
+    require(row.keys() == fields)
+
+
+def validate_report(report, token, start, now):
+    require(type(report) is dict and report.keys() == {
+        "schema", "source", "check", "run", "started", "generated",
+        "expected", "records", "complete", "status"})
+    require(type(report["schema"]) is int and report["schema"] == 1)
+    require(report["source"] == SOURCE and report["check"] == "units")
+    require(report["run"] == token.run and timestamp(report["started"]) == start)
+    require(report["expected"] == list(token.expected))
+    generated = timestamp(report["generated"])
+    require(start <= generated <= now)
+    rows = report["records"]
+    require(type(rows) is dict and sorted(rows) == list(token.expected))
+    for row in rows.values():
+        validate_record(row, start, generated)
+    complete = all(r["status"] == "observed" for r in rows.values())
+    uncertain = any(r.get("before_start") for r in rows.values())
+    status = "partial" if not complete else "clock_uncertain" if uncertain else "completed"
+    require(report["complete"] is complete and report["status"] == status)
+    if any(now - r["at"] >= FRESH_MS for r in rows.values() if "at" in r):
+        return {"status": "stale"}
+    if not complete or uncertain:
+        return {"status": status, "checks": {
+            key: "clock_uncertain" if row.get("before_start") else row["status"]
+            for key, row in rows.items()}}
+    return {"status": "verified", "records": rows}
+
+
+def consume(directory, token):
+    """After the attempt ends. Never bootstrap a token from producer files."""
+    if not isinstance(token, Expectation):
+        return {"status": "missing"}
+    try:
+        with locked(directory):
+            now = now_ms()
+            require(timestamp(token.issued) <= now)
+            if now - token.issued >= FRESH_MS:
+                return {"status": "stale"}
+            intent = read_private(directory, "intent.json")
+            require(type(intent) is dict and type(intent.get("schema")) is int)
+            timestamp(intent.get("issued"))
+            if intent == token.intent("pending"):
+                return {"status": "missing"}
+            if intent != token.intent("claimed"):
+                return {"status": "superseded"}
+            marker = read_private(directory, "run.json")
+            require(type(marker) is dict)
+            if marker.get("run") != token.run:
+                return {"status": "interrupted"}
+            start = timestamp(marker.get("started"))
+            require(token.issued <= start <= now)
+            require(type(marker.get("schema")) is int and marker == dict(
+                schema=1, run=token.run, started=start, expected=list(token.expected),
+                status="collecting"))
+            report = read_private(directory, "units.json")
+            require(marker == read_private(directory, "run.json"))
+            require(intent == read_private(directory, "intent.json"))
+            if type(report) is dict and report.get("run") != token.run:
+                return {"status": "interrupted"}
+            return validate_report(report, token, start, now)
+    except FileNotFoundError:
+        return {"status": "interrupted"}
+    except BlockingIOError:
+        return {"status": "busy"}
+    except (OSError, ValueError, RecursionError, OverflowError):
+        return {"status": "invalid"}
+
+
+def synthetic_day(directory, token, mapping):
+    """Fixture-only v2 projection. Never fill in host, service or backup health."""
+    result = consume(directory, token)
+    observations = []
+    if result["status"] == "verified":
+        require(sorted(mapping) == list(token.expected))
+        observations = [dict(system=mapping[key], check="units", at=row["at"], value=row["value"])
+                        for key, row in result["records"].items()]
+    return normalize(now_ms(), observations)

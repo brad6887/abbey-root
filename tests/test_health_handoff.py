@@ -1,5 +1,7 @@
 """Fictional controller events only. No inventory loader or task execution."""
 import json
+import os
+from scripts import health_evidence as evidence
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -36,6 +38,9 @@ class HandoffTests(unittest.TestCase):
             mock = patch("scripts.health_callbacks.abbey_units."+target, return_value=value)
             self.addCleanup(mock.stop)
             self.clock = mock.start()
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
         self.marker = self.folder / "run.json"
         self.start()
 
@@ -46,6 +51,8 @@ class HandoffTests(unittest.TestCase):
         self.config.chmod(0o600)
         self.cb = plugin.CallbackModule()
         self.cb._display = Mock()
+        with patch.object(evidence, "now_ms", return_value=END-20):
+            os.environ["ABBEY_HEALTH_RUN"] = evidence.prepare(self.folder).run
         self.clock.return_value = END-10
         self.cb.v2_playbook_on_start(SimpleNamespace(_file_name=plugin.PLAYBOOK))
         self.clock.return_value = END+90
@@ -131,7 +138,7 @@ class HandoffTests(unittest.TestCase):
         with patch.object(plugin.os, "replace", side_effect=OSError("sensitive")):
             self.rejected()
         self.assertEqual(self.out.read_bytes(), previous)
-        self.assertEqual(set(self.folder.iterdir()), {self.out, self.config, self.marker})
+        self.assertEqual(set(self.folder.iterdir()), {self.out, self.config, self.marker, self.folder/"intent.json"})
         self.start()
         self.send(kind="skipped", data={})
         self.assertFalse(self.finish()["complete"])
@@ -145,10 +152,10 @@ class HandoffTests(unittest.TestCase):
         self.config.unlink()
         self.config.symlink_to(self.folder / "absent")
         with self.assertRaises(OSError):
-            plugin.read_scope(self.folder)
+            evidence.read_private(self.folder, "expected.json")
         self.folder.chmod(0o755)
         with self.assertRaises(ValueError):
-            plugin.read_scope(self.folder)
+            evidence.read_private(self.folder, "expected.json")
 
     def test_reproducible_and_isolated(self):
         self.start(2)
@@ -165,6 +172,17 @@ class HandoffTests(unittest.TestCase):
         later = json.loads(self.out.read_bytes())
         self.assertNotEqual(initial.pop("run"), later.pop("run"))
         self.assertEqual(later, initial)
+
+    def test_late_finish_cannot_replace_newer_run(self):
+        old = self.cb
+        self.send()
+        self.start()
+        self.send()
+        self.finish()
+        saved = self.out.read_bytes()
+        old.v2_playbook_on_stats(None)
+        old._display.warning.assert_called_once()
+        self.assertEqual(self.out.read_bytes(), saved)
 
     def test_clock_uncertainty(self):
         self.send(data=dict(OK, end="2026-12-27 06:50:00"))
