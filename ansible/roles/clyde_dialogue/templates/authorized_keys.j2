@@ -1,0 +1,3 @@
+{% for key in clyde_keys %}
+restrict,from="{{ clyde_source }}",command="clyde-dialogue-v1" {{ key }}
+{% endfor %}

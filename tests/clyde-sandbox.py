@@ -59,6 +59,10 @@ def prepare(tmp):
     private.mkdir(mode=0o700)
     for filename in ('conversation.py','transport.py','isolated_service.py','ssh_fixture.py'):
         shutil.copyfile(APP/filename, code/filename)
+    if not real:
+        shutil.copyfile(APP/'dialogue.py',code/'dialogue.py')
+        shutil.copyfile(BASE/'tests/clyde-dialogue-shell.py',code/'shell')
+        (code/'shell').chmod(0o755)
     # A private passwd mount gives non-root sshd and ssh a login name only in this namespace.
     privsep = pwd.getpwnam('sshd')
     lines = ['root:x:0:0:root:/root:/bin/false',
@@ -82,7 +86,8 @@ def prepare(tmp):
         wait_for(lambda: prop(role+'-uid','ActiveState') == 'active')
         uid = ids[role] = pwd.getpwnam(account).pw_uid
         assert 61184 <= uid <= 65519 and grp.getgrnam(account).gr_gid == uid
-        lines.append(f'{role}:x:{uid}:{uid}::/:/bin/sh')
+        shell = f'/run/{name}-code/shell' if role == 'dialogue' and not real else '/bin/sh'
+        lines.append(f'{role}:x:{uid}:{uid}::/:'+shell)
     (tmp/'passwd').write_text('\n'.join(lines)+'\n')
     for role in roles:
         run('/usr/bin/ssh-keygen','-q','-t','ed25519','-N','','-f',private/role)
@@ -90,7 +95,10 @@ def prepare(tmp):
         return ' '.join((private/(role+'.pub')).read_text().split()[:2])
     for client, server in targets.items():
         (private/(client+'.pins')).write_text(f'[127.0.0.1]:{ports[server]} '+public(server)+'\n')
-        (private/(server+'.allowed')).write_text('restrict,from="127.0.0.1" '+public(client)+'\n')
+        options = 'restrict,from="127.0.0.1" '
+        if server == 'dialogue' and not real:
+            options = 'restrict,from="127.0.0.1",command="clyde-dialogue-v1" '
+        (private/(server+'.allowed')).write_text(options+public(client)+'\n')
     variables = dict(real_models=real,ansible_python_interpreter='/usr/bin/python3',name=name,workspace=str(tmp),ids=ids,ports=ports,targets=targets,peers=peers)
     runner = BASE/'.abbey/validation/contributor/venv/bin/ansible-playbook'
     cmd = [runner,'-i','localhost,','-c','local',BASE/'tests/clyde-fixture.yml','-e',json.dumps(variables)]

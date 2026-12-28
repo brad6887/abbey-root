@@ -1,0 +1,98 @@
+---
+- name: Require reviewed module digests
+  ansible.builtin.assert:
+    that:
+      - clyde_manifest.keys() | sort == ['conversation.py','dialogue.py','transport.py']
+      - clyde_release is match('^[0-9a-f]{40}$')
+
+- name: Verify the immutable export on the controller
+  ansible.builtin.stat:
+    path: "/var/lib/abbey/clyde/{{ clyde_release }}/{{ item }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  loop: "{{ clyde_manifest.keys() | list }}"
+  register: clyde_export
+  failed_when: not clyde_export.stat.isreg or clyde_export.stat.checksum != clyde_manifest[item]
+  when: clyde_action == 'install'
+
+- name: Install adapter without service or daemon changes
+  when: clyde_action == 'install'
+  block:
+    - name: Protect code and login directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: clyde-dialogue
+        mode: '0750'
+      loop:
+        - /usr/local/libexec/clyde
+        - /var/lib/clyde-dialogue
+        - /var/lib/clyde-dialogue/.ssh
+
+    - name: Install only verified Python sources
+      ansible.builtin.copy:
+        src: "/var/lib/abbey/clyde/{{ clyde_release }}/{{ item }}"
+        dest: "/usr/local/libexec/clyde/{{ item }}"
+        owner: root
+        group: clyde-dialogue
+        mode: "{{ '0750' if item == 'dialogue.py' else '0640' }}"
+      loop: "{{ clyde_manifest.keys() | list }}"
+
+    - name: Declare volatile nonce and lock storage
+      ansible.builtin.copy:
+        content: "d /run/clyde-dialogue 0700 clyde-dialogue clyde-dialogue -\n"
+        dest: /etc/tmpfiles.d/clyde-dialogue.conf
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Prepare runtime without restarting services
+      ansible.builtin.file:
+        path: /run/clyde-dialogue
+        state: directory
+        owner: clyde-dialogue
+        group: clyde-dialogue
+        mode: '0700'
+
+- name: Verify ownership and mode before trusting account paths
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /var/lib/clyde-dialogue
+    - /var/lib/clyde-dialogue/.ssh
+    - /usr/local/libexec/clyde
+    - /run/clyde-dialogue
+  register: clyde_directory
+  failed_when: >-
+    not clyde_directory.stat.isdir or
+    clyde_directory.stat.gr_name != 'clyde-dialogue' or
+    clyde_directory.stat.pw_name != ('clyde-dialogue' if item == '/run/clyde-dialogue' else 'root') or
+    clyde_directory.stat.mode != ('0700' if item == '/run/clyde-dialogue' else '0750')
+
+- name: Verify installed modules before granting or rotating access
+  ansible.builtin.stat:
+    path: "/usr/local/libexec/clyde/{{ item }}"
+    checksum_algorithm: sha256
+  register: clyde_installed
+  failed_when: >-
+    not clyde_installed.stat.isreg or clyde_installed.stat.uid != 0 or
+    clyde_installed.stat.gr_name != 'clyde-dialogue' or
+    clyde_installed.stat.mode != ('0750' if item == 'dialogue.py' else '0640') or
+    clyde_installed.stat.checksum != clyde_manifest[item]
+  loop: "{{ clyde_manifest.keys() | list }}"
+
+- name: Reject a secondary key file
+  ansible.builtin.stat:
+    path: /var/lib/clyde-dialogue/.ssh/authorized_keys2
+  register: clyde_secondary
+  failed_when: clyde_secondary.stat.exists
+
+- name: Apply or compare only the approved source-bound keys
+  ansible.builtin.include_tasks: grants.yml
+  vars:
+    clyde_source: "{{ hostvars['ubuntu-dev01'].ansible_host }}"
+    clyde_grant_path: /var/lib/clyde-dialogue/.ssh/authorized_keys
+    clyde_owner: root
+    clyde_group_name: clyde-dialogue

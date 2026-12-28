@@ -1,0 +1,20 @@
+---
+- name: Manage only the approved Clyde dialogue endpoint
+  hosts: ai-worker01
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require single exact inventory target and explicit action
+      ansible.builtin.assert:
+        that:
+          - ansible_limit | default('') == 'ai-worker01'
+          - inventory_hostname == 'ai-worker01'
+          - clyde_action in ['audit', 'install', 'rotate', 'revoke', 'remove']
+          - clyde_action == 'audit' or ansible_check_mode or clyde_approved_revision == clyde_controller_revision
+          - clyde_controller_revision is match('^[0-9a-f]{40}$')
+          - lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' status --porcelain --untracked-files=normal') == ''
+      vars:
+        clyde_controller_revision: "{{ lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' rev-parse HEAD') }}"
+  roles:
+    - clyde_dialogue

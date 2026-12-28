@@ -16,4 +16,6 @@ MaxSessions 1
 MaxStartups 3
 LoginGraceTime 5
 LogLevel ERROR
+{% if item != 'dialogue' or real_models | default(false) %}
 ForceCommand /usr/bin/python3 -IB /run/{{ name }}-code/isolated_service.py {{ 'voice' if item == 'relay' else 'dialogue' }} /run/{{ name }}-{{ item }} /run/{{ name }}-worker/request.sock
+{% endif %}

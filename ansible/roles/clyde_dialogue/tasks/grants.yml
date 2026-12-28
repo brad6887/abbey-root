@@ -1,0 +1,23 @@
+---
+- name: Accept exactly one inventory IPv4 address and one or two Ed25519 keys
+  ansible.builtin.assert:
+    that:
+      - clyde_source is match('^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])[.]){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\Z')
+      - clyde_keys | type_debug == 'list'
+      - 1 <= clyde_keys | length <= 2
+      - clyde_keys | unique | length == clyde_keys | length
+      - clyde_keys | reject('match', '^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}\\Z') | list | length == 0
+  no_log: true
+
+- name: Replace complete grant set atomically or compare in audit mode
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "{{ clyde_grant_path }}"
+    owner: "{{ clyde_owner }}"
+    group: "{{ clyde_group_name }}"
+    mode: '0640'
+  check_mode: "{{ ansible_check_mode or clyde_action == 'audit' }}"
+  diff: false
+  no_log: true
+  register: clyde_grant
+  failed_when: clyde_grant.failed or (clyde_action == 'audit' and clyde_grant.changed)

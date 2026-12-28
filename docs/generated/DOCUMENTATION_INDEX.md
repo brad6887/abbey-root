@@ -88,6 +88,7 @@ domain-specific collections with dedicated discovery workflows.
 
 ## Runbooks
 
+- [Clyde dialogue provisioning candidate](../runbooks/clyde-dialogue.md)
 - [Contributor Workflow](../runbooks/CONTRIBUTOR_WORKFLOW.md)
 - [Fact-Locked Voice Application](../runbooks/VOICE_APPLICATION.md)
 - [Glass Onion calendar reader](../runbooks/glass-onion-calendar.md)

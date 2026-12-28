@@ -1,0 +1,102 @@
+---
+- name: Inspect the dedicated account before taking ownership
+  ansible.builtin.getent:
+    database: passwd
+    key: clyde-dialogue
+    fail_key: false
+
+- name: Reject unrelated accounts and require explicit creation
+  ansible.builtin.assert:
+    that:
+      - >-
+        (getent_passwd['clyde-dialogue'] is none and clyde_action in ['install','remove'])
+        or (getent_passwd['clyde-dialogue'] is not none and
+        getent_passwd['clyde-dialogue'][4:] == ['/var/lib/clyde-dialogue','/usr/local/libexec/clyde/dialogue.py'])
+      - inventory_hostname == 'ai-worker01'
+
+- name: Refuse to operate through redirected login paths
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /var/lib/clyde-dialogue
+    - /var/lib/clyde-dialogue/.ssh
+    - /usr/local/libexec/clyde
+  register: clyde_existing
+  failed_when: >-
+    clyde_existing.stat.exists and (not clyde_existing.stat.isdir or
+    clyde_existing.stat.uid != 0 or clyde_existing.stat.wgrp or clyde_existing.stat.woth)
+
+- name: Withdraw only the dialogue grant
+  ansible.builtin.file:
+    path: /var/lib/clyde-dialogue/.ssh/authorized_keys
+    state: absent
+  when: clyde_action in ['revoke','remove']
+
+- name: Remove only after separately draining sessions and revoking access
+  when: clyde_action == 'remove'
+  block:
+    - name: Remove login without killing processes or deleting home contents
+      ansible.builtin.user:
+        name: clyde-dialogue
+        state: absent
+        force: false
+        remove: false
+    - name: Remove runtime directory declaration
+      ansible.builtin.file:
+        path: /etc/tmpfiles.d/clyde-dialogue.conf
+        state: absent
+
+- name: Check or provision the reviewed adapter
+  when: clyde_action in ['audit','install','rotate']
+  block:
+    - name: Check effective server prerequisites without modifying sshd
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/sshd
+          - -T
+          - -C
+          - "user=clyde-dialogue,host=ubuntu-dev01,addr={{ hostvars['ubuntu-dev01'].ansible_host }}"
+      check_mode: false
+      register: clyde_policy
+      changed_when: false
+      no_log: true
+
+    - name: Reject alternative key paths or unsupported policy
+      ansible.builtin.assert:
+        that:
+          - "'authorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2' in clyde_policy.stdout_lines"
+          - "'trustedusercakeys none' in clyde_policy.stdout_lines"
+          - "'authorizedkeyscommand none' in clyde_policy.stdout_lines"
+          - "'permituserenvironment no' in clyde_policy.stdout_lines"
+          - "'forcecommand none' in clyde_policy.stdout_lines"
+          - "'usepam yes' in clyde_policy.stdout_lines"
+          - "'pubkeyauthentication yes' in clyde_policy.stdout_lines"
+
+    - name: Ensure dedicated group
+      ansible.builtin.group:
+        name: clyde-dialogue
+        system: true
+      check_mode: "{{ ansible_check_mode or clyde_action != 'install' }}"
+      register: clyde_group
+      failed_when: clyde_group.failed or (clyde_group.changed and clyde_action != 'install')
+
+    - name: Lock password and use only the protocol executable as shell
+      ansible.builtin.user:
+        name: clyde-dialogue
+        system: true
+        home: /var/lib/clyde-dialogue
+        create_home: false
+        group: clyde-dialogue
+        groups: ''
+        append: false
+        password: '!'
+        shell: /usr/local/libexec/clyde/dialogue.py
+      no_log: true
+      check_mode: "{{ ansible_check_mode or clyde_action != 'install' }}"
+      register: clyde_account
+      failed_when: clyde_account.failed or (clyde_account.changed and clyde_action != 'install')
+      when: not (ansible_check_mode and clyde_group.changed)
+
+    - name: Check deployment files or install before opening admission
+      ansible.builtin.include_tasks: files.yml
+      when: not (ansible_check_mode and getent_passwd['clyde-dialogue'] is none)
