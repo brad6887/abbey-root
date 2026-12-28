@@ -227,7 +227,7 @@ Only counts, statuses, opaque IDs, times and fixed metadata reach the
 flush, sync and replace atomically. Exceptions emit a fixed warning.
 Interrupted or rejected runs may leave the previous file unchanged.
 Never treat its presence as evidence of a new run. Use one writer and
-require a matching run window before downstream use. Hard interruption
+require a matching run identity and window before downstream use. Hard interruption
 can leave a private temporary file. No reader should consume it.
 
 The [offline tests](../../tests/test_health_handoff.py) use Ansible
@@ -237,3 +237,50 @@ Run with the repository validation environment containing ansible-core
 actual callback API, task identity, target clocks, inventory binding and
 failure visibility before authorizing any collection. Protected remote
 delivery, approved household mapping and production publication remain gated.
+
+
+## Isolated controller execution identity (Phase 3C)
+
+The [controller test](../../tests/test_health_controller.py) uses an isolated
+copy of the callback, a temporary home, explicit configuration, fictional
+local inventory and an action that returns fixture data without running a
+command. Run only in a disposable test environment with ansible-playbook
+on PATH and ABBEY_SYNTHETIC_CONTROLLER=1. The real lab play is never the
+test target. See the [controller session](../session-updates/2026-12-27-health-controller.md)
+for versions and evidence.
+
+### Matching the two private files
+
+Use one writer. The callback assigns a new UUID per recognized playbook
+invocation. Before reading the private mapping it atomically replaces
+run.json with run, started (controller Unix milliseconds) and status
+started. After validating the mapping it replaces this marker with status
+collecting and sorted expected opaque IDs. The marker describes the start
+of the attempt. It deliberately stays unchanged at completion.
+
+Final statistics publish units.json atomically. This is the commit point
+for that attempt. Both files use the same ownership, mode and size limits.
+No changes to the Phase 3A input or household v2 contract are required.
+
+1. Require a newly observed collecting marker for the intended invocation.
+   If activation or the initial marker write fails, an old pair could still
+   match. Absence of a new identity means no evidence for this invocation.
+2. Require identical run, started and expected fields in marker and result,
+   and exactly those record IDs. Check the marker again after reading.
+   Reject legacy, malformed or changed pairs. A UUID correlates files and
+   does not authenticate their origin.
+3. Without a matching final result the run is pending while in progress.
+   After exit classify it as interrupted or unpublished. A hard stop cannot
+   reliably record its cause. Never relabel the retained result as current.
+4. A matching partial result has incomplete coverage. A clock_uncertain
+   result has coverage but at least one completion before start. Only
+   completed indicates full coverage without detected clock reversal.
+   It can still contain failed units. Do not infer health from complete.
+
+The target clock label target_wall identifies converted command end.
+A completion before started retains its original at and sets before_start.
+A completion after receipt, receipt before start, reversed publication time
+or ambiguous target wall time rejects publication. The generated value is
+sampled when final statistics trigger export, before the file rename.
+Ordering alone cannot prove clock accuracy. Validate remote time zones,
+clock offsets, run binding and evidence age independently before live use.

@@ -5,6 +5,7 @@ from pathlib import Path
 import stat
 import tempfile
 import time
+import uuid
 
 from ansible.plugins.callback import CallbackBase
 
@@ -43,7 +44,7 @@ def read_scope(directory):
     return json.loads(raw.decode("utf8"), object_pairs_hook=unique)
 
 
-def publish(directory, evidence):
+def publish(directory, evidence, name="units.json"):
     check_directory(directory)
     data = json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
     require(len(data) <= 16384)
@@ -53,7 +54,7 @@ def publish(directory, evidence):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-            os.replace(path, directory / "units.json")
+            os.replace(path, directory / name)
         finally:
             path.unlink(missing_ok=True)
 
@@ -61,10 +62,18 @@ def publish(directory, evidence):
 class Handoff:
     def __init__(self, directory):
         self.directory = directory
+        self.run = str(uuid.uuid4())
+        self.started = now_ms()
+        # Invalidate an earlier success before reading this run's private scope.
+        publish(directory, dict(schema=1, run=self.run, started=self.started,
+                                status="started"), "run.json")
         self.expected = read_scope(directory)
         # Validate the independently supplied cohort before the first play.
         self.report = json.loads(convert(json.dumps(
             {"expected": self.expected, "results": []}).encode()))
+        self.expected_ids = sorted(self.report["records"])
+        publish(directory, dict(schema=1, run=self.run, started=self.started,
+                                expected=self.expected_ids, status="collecting"), "run.json")
         self.remaining = MAX_BYTES
         self.seen = set()
 
@@ -73,7 +82,7 @@ class Handoff:
         spec = self.expected[host]
         key = spec["id"]
         require(self.report["records"][key]["status"] == "absent")
-        require(type(received) is int and 0 < received < 2**53)
+        require(type(received) is int and self.started <= received < 2**53)
         # TaskResult.clean_copy can remove failed and skipped. The callback
         # method supplies that evidence even when the command payload lacks it.
         result = {k: raw[k] for k in FIELDS if k in raw}
@@ -97,6 +106,10 @@ class Handoff:
         require(self.remaining >= 0)
         record = json.loads(convert(data))["records"][key]
         require(record.get("at", 0) <= received)
+        if "at" in record:
+            record["clock"] = "target_wall"
+            if record["at"] < self.started:
+                record["before_start"] = True
         self.report["records"][key] = dict(record, received=received)
 
     def finish(self, generated):
@@ -104,10 +117,17 @@ class Handoff:
             if self.report["records"][key]["status"] == "absent":
                 self.report["records"][key] = {"status": "missing_result"}
         records = self.report["records"].values()
-        require(type(generated) is int and 0 < generated < 2**53)
+        require(type(generated) is int and self.started <= generated < 2**53)
         require(all(r.get("received", 0) <= generated for r in records))
-        publish(self.directory, dict(self.report, schema=1, generated=generated,
-                                     complete=all(r["status"] == "observed" for r in records)))
+        complete = all(r["status"] == "observed" for r in records)
+        uncertain = any(r.get("before_start") for r in records)
+        status = "partial" if not complete else "clock_uncertain" if uncertain else "completed"
+        # A single atomic rename commits the outcome. The start marker remains
+        # independent so a crash cannot assign this run to a previous report.
+        publish(self.directory, dict(self.report, schema=1, run=self.run,
+                                     started=self.started, generated=generated,
+                                     expected=self.expected_ids, status=status,
+                                     complete=complete))
 
 
 class CallbackModule(CallbackBase):

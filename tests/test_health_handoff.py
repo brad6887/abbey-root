@@ -36,6 +36,7 @@ class HandoffTests(unittest.TestCase):
             mock = patch("scripts.health_callbacks.abbey_units."+target, return_value=value)
             self.addCleanup(mock.stop)
             self.clock = mock.start()
+        self.marker = self.folder / "run.json"
         self.start()
 
     def start(self, count=1):
@@ -45,7 +46,9 @@ class HandoffTests(unittest.TestCase):
         self.config.chmod(0o600)
         self.cb = plugin.CallbackModule()
         self.cb._display = Mock()
+        self.clock.return_value = END-10
         self.cb.v2_playbook_on_start(SimpleNamespace(_file_name=plugin.PLAYBOOK))
+        self.clock.return_value = END+90
         self.cb.v2_playbook_on_play_start(PLAY)
 
     def send(self, index=0, kind="ok", data=OK, register=plugin.REGISTER):
@@ -74,9 +77,12 @@ class HandoffTests(unittest.TestCase):
         self.clock.return_value = END+86400000
         report = self.finish()
         self.assertTrue(report["complete"])
+        self.assertEqual(report["status"], "completed")
+        self.assertEqual(report["started"], END-10)
+        self.assertEqual(report["expected"], ["h0000", "h0001"])
         self.assertEqual(report["generated"], END+86400000)
         first, second = report["records"].values()
-        self.assertEqual(first, dict(at=END, received=END+90, status="observed", value=0))
+        self.assertEqual(first, dict(at=END, clock="target_wall", received=END+90, status="observed", value=0))
         self.assertEqual(second["value"], 2)
         item = dict(system="screen", check="units", at=first["at"], value=first["value"])
         day = normalize(report["generated"], [item])
@@ -120,10 +126,12 @@ class HandoffTests(unittest.TestCase):
         self.start()
         self.send(kind="skipped", data={})
         self.assertEqual(self.out.read_bytes(), previous)
+        self.assertNotEqual(json.loads(self.marker.read_bytes())["run"], json.loads(previous)["run"])
+        self.assertEqual(self.marker.stat().st_mode & 0o777, 0o600)
         with patch.object(plugin.os, "replace", side_effect=OSError("sensitive")):
             self.rejected()
         self.assertEqual(self.out.read_bytes(), previous)
-        self.assertEqual(set(self.folder.iterdir()), {self.out, self.config})
+        self.assertEqual(set(self.folder.iterdir()), {self.out, self.config, self.marker})
         self.start()
         self.send(kind="skipped", data={})
         self.assertFalse(self.finish()["complete"])
@@ -147,14 +155,27 @@ class HandoffTests(unittest.TestCase):
         self.send(1)
         self.send(0)
         self.finish()
-        initial = self.out.read_bytes()
+        initial = json.loads(self.out.read_bytes())
         self.start(2)
         self.send(0)
         self.send(1)
         self.cb.v2_playbook_on_play_start(SimpleNamespace(name="Later play"))
         self.send(1, "unreachable", {})
         self.finish()
-        self.assertEqual(self.out.read_bytes(), initial)
+        later = json.loads(self.out.read_bytes())
+        self.assertNotEqual(initial.pop("run"), later.pop("run"))
+        self.assertEqual(later, initial)
+
+    def test_clock_uncertainty(self):
+        self.send(data=dict(OK, end="2026-12-27 06:50:00"))
+        record = self.finish()
+        self.assertEqual(record["status"], "clock_uncertain")
+        self.assertTrue(record["records"]["h0000"]["before_start"])
+        self.start()
+        self.send()
+        self.clock.return_value = END
+        self.rejected()
+        self.assertEqual(json.loads(self.out.read_bytes()), record)
 
     def test_unrelated_play_ignored(self):
         self.cb.v2_playbook_on_start(SimpleNamespace(_file_name="other.yml"))
