@@ -176,6 +176,95 @@ def turn():
     return nonce
 
 
+def lifecycle(tmp):
+    """Exercise real credential snapshots and key retirement in the private network."""
+    private = tmp/'private'
+    first = private/'first'
+    second = private/'second'
+    for generation in (first, second):
+        generation.mkdir(mode=0o700)
+        shutil.copyfile(private/'worker.pins',generation/'pins')
+    (private/'worker').rename(first/'key')
+    (private/'worker.pub').rename(first/'key.pub')
+    run('/usr/bin/ssh-keygen','-q','-t','ed25519','-N','','-f',second/'key')
+    # Keep the LoadCredential source beneath the same root-owned service manager.
+    service = tmp/unit('worker')
+    conf = service.read_text()
+    for item, suffix in [('key',''),('pins','.pins')]:
+        conf = conf.replace(f'LoadCredential={item}:{private}/worker{suffix}',
+                            f'LoadCredential={item}:{private}/active/{item}')
+    service.write_text(conf)
+    active = private/'active'
+    socket_path = Path('/run')/(name+'-worker')/'request.sock'
+
+    def allow(*generations):
+        grants = []
+        for generation in generations:
+            public = ' '.join((generation/'key.pub').read_text().split()[:2])
+            grants.append('restrict,from="127.0.0.1",command="clyde-dialogue-v1" '+public+'\n')
+        (private/'dialogue.allowed').write_text(''.join(grants))
+        ctl('restart','dialogue')
+        wait_for(lambda: run_test('/run/'+name+'-dialogue/pid','-f'))
+
+    def select(generation):
+        link = private/'next'
+        link.symlink_to(generation)
+        link.replace(active)
+        if 'worker' in started:
+            ctl('restart','worker')
+            wait_for(lambda: run_test(socket_path,'-S'))
+        else:
+            start(tmp,'worker')
+        assert int(prop('worker','MainPID')) > 0
+        probe('deny-key-worker',caller='relay')
+
+    last = 0
+    def check(ok):
+        # Exercise normal challenge refill without restarting the broker.
+        nonlocal last
+        time.sleep(max(0, last + 10.3 - time.monotonic()))
+        last = time.monotonic()
+        assert probe(token=probe()) == ('verified' if ok else '503')
+
+    for role in ('relay','dialogue','broker','proxy'):
+        start(tmp,role)
+    began = time.monotonic()
+    assert not active.exists() and not run_test(socket_path,'-S')
+    check(False)
+    select(first)
+    check(True)
+    ctl('restart','worker')
+    wait_for(lambda: run_test(socket_path,'-S'))
+    check(True)
+    print('Inactive, activation, cross-UID denial and restart passed',flush=True)
+    allow(first,second)
+    check(True)
+    select(second)
+    check(True)
+    # The worker and adapter both retain their systemd start limits.
+    time.sleep(max(0, began + 63 - time.monotonic()))
+    allow(second)
+    select(first)
+    check(False)
+    select(second)
+    check(True)
+    print('Overlap, replacement and retired key denial passed',flush=True)
+    allow()
+    check(False)
+    allow(second)
+    check(True)
+    ctl('stop','worker')
+    started.remove('worker')
+    wait_for(lambda: prop('worker','LoadState')=='not-found')
+    active.unlink()
+    assert not run_test(socket_path.parent,'-d')
+    check(False)
+    assert probe('dashboard') == '200'
+    select(second)
+    check(True)
+    print('Revocation, withdrawal, dashboard continuity and recovery passed',flush=True)
+
+
 def exercise(tmp):
     for role in roles+['proxy']:
         start(tmp, role)
@@ -273,7 +362,8 @@ if __name__ == '__main__':
     assert os.getuid()!=0 and socket.gethostname().split('.')[0]=='ubuntu-dev01'
     offline = sys.argv[1:] == ['--offline-model-faults']
     real = offline or sys.argv[1:] == ['--fictional-real-models']
-    assert real or not sys.argv[1:]
+    rotate = sys.argv[1:] == ['--worker-lifecycle']
+    assert real or rotate or not sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix='clyde-',dir='/tmp') as directory:
         tmp = Path(directory)
         try:
@@ -282,11 +372,15 @@ if __name__ == '__main__':
                 import clyde_models
                 trial = clyde_models.offline_faults if offline else clyde_models.exercise
                 trial(sys.modules[__name__],tmp)
+            elif rotate:
+                lifecycle(tmp)
             else:
                 exercise(tmp)
         finally:
             if started:
-                ctl('stop',*reversed(started))
+                live = [r for r in reversed(started) if prop(r,'LoadState') != 'not-found']
+                if live:
+                    ctl('stop',*live)
             mount = Path('/run')/(name+'-code')
             if mount.is_dir():
                 run('sudo','-n','rmdir',mount)

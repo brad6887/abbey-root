@@ -1,0 +1,10 @@
+---
+- name: Select a validated generation as a single directory
+  ansible.builtin.file:
+    src: "/etc/clyde/credentials/{{ clyde_generation }}"
+    dest: /etc/clyde/credentials/active
+    state: link
+    follow: false
+    owner: root
+    group: root
+  register: voice_selected

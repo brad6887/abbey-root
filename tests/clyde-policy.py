@@ -1,4 +1,4 @@
-"""Local-only grant and credential rendering. Never execute the managed play."""
+"""Local-only grant and credential preparation. Never execute the managed play."""
 import getpass
 import grp
 import json
@@ -82,6 +82,7 @@ with tempfile.TemporaryDirectory(prefix='clyde-policy-') as folder:
         return b'changed=0' in result.stdout
     prepare(keys[0])
     assert (generation/'key').stat().st_mode & 0o777 == 0o600
+    assert not (generation/'dialogue.conf').exists()
     assert (generation/'pins').read_text() == 'ai-worker01 '+keys[0]+'\n'
     assert prepare(keys[0])
     prepare(keys[1],fail=True)

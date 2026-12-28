@@ -1,0 +1,31 @@
+---
+- name: Refuse to orphan credentials
+  ansible.builtin.find:
+    paths: /etc/clyde/credentials
+    file_type: any
+    hidden: true
+  register: voice_left
+  failed_when: voice_left.matched != 0
+
+- name: Retire the dedicated system account without killing sessions
+  ansible.builtin.user:
+    name: clyde-voice
+    state: absent
+    remove: false
+    force: false
+
+- name: Retire the private group
+  ansible.builtin.group:
+    name: clyde-voice
+    state: absent
+
+- name: Remove only the dedicated system unit
+  ansible.builtin.file:
+    path: /etc/systemd/system/clyde-voice.service
+    state: absent
+
+- name: Remove only worker source modules and leave private assets intact
+  ansible.builtin.file:
+    path: "/opt/clyde/voice/{{ item }}"
+    state: absent
+  loop: [conversation.py, isolated_service.py, model_turn.py, piper_audio.py, transport.py]

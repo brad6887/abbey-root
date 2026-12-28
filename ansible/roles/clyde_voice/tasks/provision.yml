@@ -1,0 +1,28 @@
+---
+- name: Create dedicated system group
+  ansible.builtin.group:
+    name: clyde-voice
+    system: true
+
+- name: Create locked local worker with no supplementary groups
+  ansible.builtin.user:
+    name: clyde-voice
+    group: clyde-voice
+    groups: ''
+    append: false
+    system: true
+    create_home: false
+    home: /nonexistent
+    shell: /usr/sbin/nologin
+    password: '!'
+  no_log: true
+  when: not ansible_check_mode or voice_unit.stat.exists
+
+- name: Install only the system unit
+  ansible.builtin.copy:
+    src: clyde-voice.service
+    dest: /etc/systemd/system/clyde-voice.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: voice_install

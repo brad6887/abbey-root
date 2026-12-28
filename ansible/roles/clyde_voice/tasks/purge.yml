@@ -1,0 +1,23 @@
+---
+- name: Require inactive selection and no running worker before deletion
+  ansible.builtin.assert:
+    that:
+      - clyde_generation is match('^[0-9a-f]{16}\\Z')
+      - not voice_active.stat.exists
+      - "'ActiveState=inactive' in voice_status.stdout_lines"
+      - "'UnitFileState=disabled' in voice_status.stdout_lines"
+
+- name: Refuse unexpected contents in the retired generation
+  ansible.builtin.find:
+    paths: "/etc/clyde/credentials/{{ clyde_generation }}"
+    file_type: any
+    hidden: true
+  register: voice_retired
+  failed_when: >-
+    voice_retired.files | map(attribute='path') | map('basename') |
+    difference(['key','key.pub','pins']) | length > 0
+
+- name: Remove only the explicitly retired generation
+  ansible.builtin.file:
+    path: "/etc/clyde/credentials/{{ clyde_generation }}"
+    state: absent

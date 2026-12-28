@@ -1,0 +1,5 @@
+---
+- name: Disarm future system starts
+  ansible.builtin.file:
+    path: /etc/clyde/credentials/active
+    state: absent

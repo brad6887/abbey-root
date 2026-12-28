@@ -1,0 +1,29 @@
+---
+- name: Inspect dedicated account
+  ansible.builtin.getent:
+    database: passwd
+    key: clyde-voice
+    fail_key: false
+- name: Inspect dedicated group
+  ansible.builtin.getent:
+    database: group
+    key: clyde-voice
+    fail_key: false
+- name: Detect unowned account collisions
+  ansible.builtin.stat:
+    path: /etc/systemd/system/clyde-voice.service
+    checksum_algorithm: sha256
+  register: voice_unit
+- name: Reject unrelated identities or unmanaged units
+  ansible.builtin.assert:
+    that:
+      - >-
+        (getent_passwd['clyde-voice'] is none and getent_group['clyde-voice'] is none and not voice_unit.stat.exists)
+        or (getent_passwd['clyde-voice'] is not none and getent_group['clyde-voice'] is not none
+        and (getent_passwd['clyde-voice'][1] | int) > 0 and (getent_group['clyde-voice'][1] | int) > 0
+        and getent_passwd['clyde-voice'][4:] == ['/nonexistent','/usr/sbin/nologin']
+        and getent_passwd['clyde-voice'][2] == getent_group['clyde-voice'][1]
+        and getent_group['clyde-voice'][2] == ''
+        and voice_unit.stat.isreg and voice_unit.stat.uid == 0 and voice_unit.stat.mode == '0644'
+        and voice_unit.stat.checksum == (lookup('file', role_path ~ '/files/clyde-voice.service', rstrip=false) | hash('sha256')))
+      - voice_action in ['install','remove'] or voice_unit.stat.exists

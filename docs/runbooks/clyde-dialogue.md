@@ -32,7 +32,7 @@ use the existing controller configuration. Start with check mode.
    (fresh 16 lowercase hex characters) and clyde_pin (verified bare
    Ed25519 host public key). After approval repeat without check mode.
    The key stays on the initiating host. Move only the verified public
-   fields from key.pub into the protected grant list. The staged drop-in
+   fields from key.pub into the protected grant list. Staging
    does not start or reload a service.
 2. Run `ansible-playbook playbooks/clyde-dialogue.yml --limit ai-worker01 --check -e @<protected-server-vars>`.
    Supply the same Abbey revision, clyde_action install, clyde_release
@@ -46,7 +46,7 @@ use the existing controller configuration. Start with check mode.
    credential ownership, host trust and approved limits. The existing
    shared daemon settings are outside the role. Stop if any gate fails.
 4. Separately bind the reviewed generation to the approved voice unit
-   using its staged dialogue.conf. Verify the fixed Hop destination and
+   using the activation procedure below. Verify the fixed Hop destination and
    service UID with a fresh bounded turn. No developer credential fallback.
 
 ## Rotation and withdrawal
@@ -60,3 +60,40 @@ no sessions remain use remove. The role leaves root-owned artifacts and
 does not delete home contents or terminate processes. Inventory residual
 paths and the private group before any separately approved cleanup or UID
 reuse. Never remove shared keys or restart Ollama.
+
+## Ubuntu Dev system worker
+
+Use the system manager only. Leave the developer user service untouched.
+From ansible/ use a clean approved controller with verified inventory host
+keys and protected input files. Preview each operation before separately
+approved execution without --check.
+
+```sh
+ANSIBLE_HOST_KEY_CHECKING=True ansible-playbook playbooks/clyde-voice.yml --limit ubuntu-dev01 --check -e @/protected/worker-vars.yml
+```
+
+Supply clyde_approved_revision and voice_action. Use these operations in order.
+
+1. With install, supply voice_release (full application commit) and
+   voice_manifest (reviewed SHA-256 map for conversation.py, isolated_service.py,
+   model_turn.py, piper_audio.py and transport.py). Export these like the
+   dialogue modules. Install only while withdrawn. Verify locked nologin
+   identity, no sudo, supplementary groups or SSH access and disabled unit.
+2. Separately verify the entire offline asset tree under /opt/clyde/voice/assets
+   against approved hashes and root ownership, including talk and voice
+   environments, base.en, alan.onnx and its JSON sidecar. The role checks
+   selected paths only. Stage and grant as above.
+3. Use activate with voice_manifest, clyde_generation and clyde_pin.
+   The root-owned active selector under /etc/clyde/credentials chooses
+   one generation for both systemd LoadCredential inputs. There is no
+   CLYDE_DIALOGUE environment override. Changing generation stops the
+   worker before switching. Startup failure triggers withdrawal.
+4. Use audit with the same expected values for read-only status and policy
+   checks. Independently verify socket access and a bounded authenticated
+   exchange. During overlap activate the replacement and test it before
+   retiring the old grant. On failure withdraw, then reactivate a still
+   authorized known-good generation only after resolving the cause.
+5. For retirement revoke server access, withdraw to stop and disable the
+   unit and unlink the selector, then purge each retired clyde_generation
+   separately. Verify denial and inactive status. Use remove only after
+   checking ownership and completing purge. Review offline assets separately.

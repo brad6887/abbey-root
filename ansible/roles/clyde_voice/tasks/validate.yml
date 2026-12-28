@@ -1,0 +1,52 @@
+---
+- name: Require generation and independently verified pin
+  ansible.builtin.assert:
+    that:
+      - clyde_generation is match('^[0-9a-f]{16}\\Z')
+      - clyde_pin is match('^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}\\Z')
+  no_log: true
+
+- name: Check credential ownership and reject symlink substitution
+  ansible.builtin.stat:
+    path: "/etc/clyde/credentials/{{ item }}"
+    get_checksum: false
+  loop:
+    - .
+    - "{{ clyde_generation }}"
+    - "{{ clyde_generation }}/key"
+    - "{{ clyde_generation }}/pins"
+    - "{{ clyde_generation }}/key.pub"
+  register: voice_file
+  failed_when: >-
+    not voice_file.stat.exists or voice_file.stat.uid != 0 or voice_file.stat.gid != 0 or
+    voice_file.stat.islnk or
+    (('/' not in item) and (not voice_file.stat.isdir or voice_file.stat.mode != '0700')) or
+    (('/' in item) and (not voice_file.stat.isreg or voice_file.stat.nlink != 1 or
+    voice_file.stat.wgrp or voice_file.stat.woth or
+    (not item.endswith('.pub') and voice_file.stat.mode != '0600')))
+
+- name: Compare immutable pin with approved input
+  ansible.builtin.slurp:
+    src: "/etc/clyde/credentials/{{ clyde_generation }}/pins"
+  register: voice_pins
+  vars:
+    expected: "ai-worker01 {{ clyde_pin }}\n"
+  failed_when: voice_pins.content | b64decode != expected
+  no_log: true
+
+- name: Derive public half without agent or prompt
+  ansible.builtin.command:
+    argv: [/usr/bin/ssh-keygen, -y, -P, '', -f, "/etc/clyde/credentials/{{ clyde_generation }}/key"]
+  register: voice_pub
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Verify staged Ed25519 key pair
+  ansible.builtin.slurp:
+    src: "/etc/clyde/credentials/{{ clyde_generation }}/key.pub"
+  register: voice_sidecar
+  failed_when: >-
+    voice_pub.stdout.split()[0] != 'ssh-ed25519' or
+    (voice_sidecar.content | b64decode).split()[:2] != voice_pub.stdout.split()[:2]
+  no_log: true

@@ -1,0 +1,33 @@
+---
+- name: Verify approved controller export before installation
+  ansible.builtin.assert:
+    that:
+      - voice_release is match('^[0-9a-f]{40}\\Z')
+      - voice_manifest.keys() | sort == ['conversation.py','isolated_service.py','model_turn.py','piper_audio.py','transport.py']
+
+- name: Inspect the five controller files
+  ansible.builtin.stat:
+    path: "/var/lib/abbey/clyde/{{ voice_release }}/{{ item }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  loop: "{{ voice_manifest.keys() | list }}"
+  register: voice_export
+  failed_when: not voice_export.stat.isreg or voice_export.stat.checksum != voice_manifest[item]
+
+- name: Protect the dedicated worker code directory
+  ansible.builtin.file:
+    path: /opt/clyde/voice
+    owner: root
+    group: root
+    mode: '0755'
+    state: directory
+
+- name: Install approved modules without trial helpers or developer keys
+  ansible.builtin.copy:
+    src: "/var/lib/abbey/clyde/{{ voice_release }}/{{ item }}"
+    dest: "/opt/clyde/voice/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: "{{ voice_manifest.keys() | list }}"

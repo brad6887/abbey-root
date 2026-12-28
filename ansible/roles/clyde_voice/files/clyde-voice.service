@@ -1,0 +1,45 @@
+[Unit]
+Description=Clyde restricted voice worker
+After=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+ConditionPathIsSymbolicLink=/etc/clyde/credentials/active
+
+[Service]
+Type=exec
+User=clyde-voice
+Group=clyde-voice
+RuntimeDirectory=clyde-voice
+RuntimeDirectoryMode=0750
+UMask=0077
+LoadCredential=key:/etc/clyde/credentials/active/key
+LoadCredential=pins:/etc/clyde/credentials/active/pins
+ExecStart=/usr/bin/python3 -IB /opt/clyde/voice/isolated_service.py managed
+Environment=HF_HUB_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+KillMode=control-group
+CPUQuota=200%
+MemoryMax=1536M
+MemorySwapMax=0
+TasksMax=64
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

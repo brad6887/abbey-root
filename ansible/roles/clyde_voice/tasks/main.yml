@@ -1,0 +1,127 @@
+---
+- name: Restrict worker lifecycle operations
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'ubuntu-dev01'
+      - voice_action in ['install','activate','audit','withdraw','purge','remove']
+      - voice_action != 'purge' or clyde_generation is match('^[0-9a-f]{16}\\Z')
+
+- ansible.builtin.import_tasks: identity.yml
+
+- name: Inspect current system-level selection
+  ansible.builtin.stat:
+    path: /etc/clyde/credentials/active
+  register: voice_active
+
+- name: Require a managed selection and explicit withdrawal before removal
+  ansible.builtin.assert:
+    that:
+      - not voice_active.stat.exists or (voice_active.stat.islnk and voice_active.stat.lnk_source is match('^/etc/clyde/credentials/[0-9a-f]{16}$'))
+      - voice_action not in ['install','remove'] or not voice_active.stat.exists
+
+- name: Provision disabled worker only
+  when: voice_action == 'install'
+  block:
+    - ansible.builtin.import_tasks: export.yml
+    - ansible.builtin.import_tasks: provision.yml
+    - name: Load unit without starting it
+      ansible.builtin.systemd_service:
+        name: clyde-voice.service
+        daemon_reload: "{{ voice_install.changed }}"
+        enabled: false
+        state: stopped
+      when: not ansible_check_mode
+
+- name: Inspect status without modifying the service
+  ansible.builtin.command:
+    argv: [systemctl, --system, show, clyde-voice.service, --property=ActiveState,UnitFileState,User,FragmentPath,DropInPaths]
+  check_mode: false
+  changed_when: false
+  register: voice_status
+  when: voice_action != 'install' and voice_unit.stat.exists
+
+- name: Verify unit provenance and account policy
+  when: voice_action in ['activate','audit']
+  block:
+    - name: Reject overrides or different system identities
+      ansible.builtin.assert:
+        that:
+          - "'User=clyde-voice' in voice_status.stdout_lines"
+          - "'FragmentPath=/etc/systemd/system/clyde-voice.service' in voice_status.stdout_lines"
+          - "'DropInPaths=' in voice_status.stdout_lines"
+    - name: Compare locked login and group policy
+      ansible.builtin.user:
+        name: clyde-voice
+        password: '!'
+        groups: ''
+        append: false
+      check_mode: true
+      no_log: true
+      register: voice_policy
+      failed_when: voice_policy.failed or voice_policy.changed
+    - ansible.builtin.include_tasks: release.yml
+      when: voice_action == 'activate' or voice_active.stat.exists
+    - ansible.builtin.include_tasks: validate.yml
+      when: voice_action == 'activate' or voice_active.stat.exists
+
+- name: Report only non-secret system state
+  ansible.builtin.debug:
+    var: voice_status.stdout_lines
+  when: voice_action == 'audit'
+
+- name: Check selection and running state agree
+  ansible.builtin.assert:
+    that:
+      - >-
+        (voice_active.stat.exists and voice_active.stat.lnk_source == '/etc/clyde/credentials/' ~ clyde_generation
+        and 'ActiveState=active' in voice_status.stdout_lines and 'UnitFileState=enabled' in voice_status.stdout_lines)
+        or (not voice_active.stat.exists and 'ActiveState=inactive' in voice_status.stdout_lines
+        and 'UnitFileState=disabled' in voice_status.stdout_lines)
+  when: voice_action == 'audit'
+
+- name: Activate validated credentials or replace the selected pair
+  when: voice_action == 'activate' and not ansible_check_mode
+  block:
+    - name: Drain the old process before moving the selector
+      ansible.builtin.systemd_service:
+        name: clyde-voice.service
+        state: stopped
+      when: not voice_active.stat.exists or voice_active.stat.lnk_source != '/etc/clyde/credentials/' ~ clyde_generation
+    - ansible.builtin.include_tasks: select.yml
+    - name: Reload both credentials together on a generation change
+      ansible.builtin.systemd_service:
+        name: clyde-voice.service
+        enabled: true
+        state: started
+    - name: Require private request socket after startup
+      ansible.builtin.wait_for:
+        path: /run/clyde-voice/request.sock
+        timeout: 10
+    - name: Check socket access
+      ansible.builtin.stat:
+        path: /run/clyde-voice/request.sock
+      register: voice_socket
+      failed_when: >-
+        not voice_socket.stat.issock or voice_socket.stat.pw_name != 'clyde-voice'
+        or voice_socket.stat.gr_name != 'clyde-voice' or voice_socket.stat.mode != '0660'
+  rescue:
+    - ansible.builtin.include_tasks: withdraw.yml
+    - ansible.builtin.fail:
+        msg: Worker startup failed. Verify withdrawal and inspect service status before recovery.
+
+- ansible.builtin.include_tasks: withdraw.yml
+  when: voice_action == 'withdraw'
+
+- ansible.builtin.include_tasks: purge.yml
+  when: voice_action == 'purge'
+
+- name: Require completed withdrawal before system account retirement
+  when: voice_action == 'remove' and voice_unit.stat.exists
+  block:
+    - ansible.builtin.assert:
+        that:
+          - "'ActiveState=inactive' in voice_status.stdout_lines"
+          - "'UnitFileState=disabled' in voice_status.stdout_lines"
+    - ansible.builtin.include_tasks: retire.yml
+    - ansible.builtin.systemd_service:
+        daemon_reload: true

@@ -1,0 +1,17 @@
+---
+- name: Manage only the system-level Clyde voice worker
+  hosts: ubuntu-dev01
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require an explicit target and approved clean controller
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'ubuntu-dev01'
+          - ansible_limit | default('') == 'ubuntu-dev01'
+          - clyde_approved_revision is match('^[0-9a-f]{40}$')
+          - clyde_approved_revision == lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' rev-parse HEAD')
+          - lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' status --porcelain --untracked-files=normal') == ''
+  roles:
+    - clyde_voice
