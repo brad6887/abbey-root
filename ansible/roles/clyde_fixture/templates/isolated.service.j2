@@ -43,6 +43,12 @@ CapabilityBoundingSet=
 StandardOutput=null
 StandardError=null
 BindReadOnlyPaths={{ workspace }}/code:/run/{{ name }}-code {{ workspace }}/passwd:/etc/passwd
+{% if real_models | default(false) and item == 'worker' %}
+BindReadOnlyPaths={{ workspace }}/assets:/run/{{ name }}-code/assets
+Environment=HF_HUB_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+{% elif real_models | default(false) and item == 'dialogue' %}
+BindReadOnlyPaths={{ workspace }}/entry:/run/{{ name }}-code/entry
+{% endif %}
 {% if item == 'proxy' %}
 ExecStart=/usr/bin/env /run/{{ name }}-code/nginx -e stderr -c /run/{{ name }}-code/nginx.conf
 {% elif item in peers %}

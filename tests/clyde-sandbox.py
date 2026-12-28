@@ -10,6 +10,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import sys
 
 BASE = Path(__file__).resolve().parents[1]
 APP = BASE.parent/'glass-onion/voice'
@@ -52,7 +53,8 @@ def prepare(tmp):
     nginx = Path(os.environ.get('CLYDE_TEST_NGINX','/usr/sbin/nginx'))
     shutil.copyfile(nginx,code/'nginx')
     (code/'nginx').chmod(0o755)
-    (code/'short-deadline').touch()
+    if not real:
+        (code/'short-deadline').touch()
     private = tmp/'private'
     private.mkdir(mode=0o700)
     for filename in ('conversation.py','transport.py','isolated_service.py','ssh_fixture.py'):
@@ -89,7 +91,7 @@ def prepare(tmp):
     for client, server in targets.items():
         (private/(client+'.pins')).write_text(f'[127.0.0.1]:{ports[server]} '+public(server)+'\n')
         (private/(server+'.allowed')).write_text('restrict,from="127.0.0.1" '+public(client)+'\n')
-    variables = dict(ansible_python_interpreter='/usr/bin/python3',name=name,workspace=str(tmp),ids=ids,ports=ports,targets=targets,peers=peers)
+    variables = dict(real_models=real,ansible_python_interpreter='/usr/bin/python3',name=name,workspace=str(tmp),ids=ids,ports=ports,targets=targets,peers=peers)
     runner = BASE/'.abbey/validation/contributor/venv/bin/ansible-playbook'
     cmd = [runner,'-i','localhost,','-c','local',BASE/'tests/clyde-fixture.yml','-e',json.dumps(variables)]
     (tmp/'ansible.cfg').write_text('[defaults]\n')
@@ -128,7 +130,7 @@ def run_test(path, flag):
     return subprocess.run(['sudo','-n','test',flag,path]).returncode == 0
 
 
-def probe(check='send', token='', caller='proxy'):
+def client_command(check,caller):
     uid = str(ids[caller])
     if check.startswith('deny'):
         group = str(ids['proxy']) if check == 'deny-peer' else uid
@@ -138,9 +140,18 @@ def probe(check='send', token='', caller='proxy'):
         identity = ['-p','DynamicUser=yes','-p','JoinsNamespaceOf='+unit('relay'),
                     '-p','After='+unit('relay')]
     cmd = ['sudo','-n','systemd-run','--quiet','--collect','--wait','--pipe',*identity,
-           '-p','PrivateNetwork=yes','-p','NoNewPrivileges=yes','-p','RuntimeMaxSec=15',
+           '-p','PrivateNetwork=yes','-p','NoNewPrivileges=yes','-p','RuntimeMaxSec=140' if check=='real' else 'RuntimeMaxSec=15',
            '-p',f'BindReadOnlyPaths={tmp}/code:/run/{name}-code',
-           '/usr/bin/python3','-IB',f'/run/{name}-code/probe.py',name,check]
+           '/usr/bin/python3','-IB',f'/run/{name}-code/'+('client.py' if check=='real' else 'probe.py'),name,check]
+    return cmd
+
+
+def client():
+    return subprocess.Popen(client_command('real','proxy'),stdin=-1,stdout=-1,text=True)
+
+
+def probe(check='send', token='', caller='proxy'):
+    cmd = client_command(check, caller)
     if check == 'hold':
         process = subprocess.Popen(cmd,stdin=-1,stdout=-1,text=True)
         process.stdin.write(token+'\n')
@@ -252,11 +263,19 @@ if __name__ == '__main__':
     if not __debug__:
         raise RuntimeError('assertions required')
     assert os.getuid()!=0 and socket.gethostname().split('.')[0]=='ubuntu-dev01'
+    offline = sys.argv[1:] == ['--offline-model-faults']
+    real = offline or sys.argv[1:] == ['--fictional-real-models']
+    assert real or not sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix='clyde-',dir='/tmp') as directory:
         tmp = Path(directory)
         try:
             prepare(tmp)
-            exercise(tmp)
+            if real:
+                import clyde_models
+                trial = clyde_models.offline_faults if offline else clyde_models.exercise
+                trial(sys.modules[__name__],tmp)
+            else:
+                exercise(tmp)
         finally:
             if started:
                 ctl('stop',*reversed(started))
