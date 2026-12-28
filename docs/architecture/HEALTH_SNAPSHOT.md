@@ -161,3 +161,79 @@ Before commissioning, verify the actual registered shape and systemctl
 output across supported systems, trusted run membership and clocks, protected
 capture on Rocky, stale handling and authenticated publication. Normal lab
 output, collection schedule and browser access remain unchanged.
+
+## Optional controller handoff (Phase 3B)
+
+The [aggregate callback](../../scripts/health_callbacks/abbey_units.py)
+is outside Ansible discovery by default. The existing lab command, playbook,
+console callback and exit status are unchanged. No task runs on behalf of
+the exporter. This is a controller-local interface, with no deployment or
+remote transfer. Only synthetic events have been exercised.
+
+### Inputs and scope
+
+For a future authorized single execution, the trusted controller process
+would need the checkout root on PYTHONPATH, scripts/health_callbacks on
+ANSIBLE_CALLBACK_PLUGINS and abbey_units in ANSIBLE_CALLBACKS_ENABLED.
+Keep these process-local. Do not enable globally. Validate the checkout
+and plugin search path before any operational use.
+
+At playbook start the callback recognizes only this checkout's lab-check.yml
+and reads the expected mapping once, before gathering facts. The invoking
+account must supply a trusted private home and 0700 directory
+`~/.local/state/abbey-health`. Its expected.json is a single-link regular
+0600 file owned by that account, no symlink, up to 16 KiB. Its entire
+contents are the Phase 3A expected object, for example
+`{"fixture":{"id":"h0001","zone":"UTC"}}`. Reconcile membership with the
+authorized inventory and effective limits independently before a run.
+The callback cannot detect an omission from both the map and the play.
+
+Only the first lab play contributes evidence. The task name, action and
+register must match. The controller receives an Ansible TaskResult copy,
+not a second query. Core 2.18.19 clean_copy can remove failed and skipped
+flags. Use the runner event kind as well as the command exit code.
+Project only command, end, exit code, standard streams and their lines,
+failure and execution flags into the Phase 3A converter in memory. Each
+projected single-host envelope counts against a shared 256 KiB budget.
+Never serialize the whole callback event. Discard streams after validation.
+
+### Evidence and clocks
+
+The private units.json schema 1 envelope extends the internal Phase 3A
+source, check, complete and records fields with generated and per-event
+received. It is separate from household snapshot v2. All times are Unix
+milliseconds. The three clocks serve different purposes.
+
+- at comes from command end on the target with its configured time zone.
+  The command module records local wall time after execution. This is a
+  supplied completion time, not independently verified controller time.
+  A missing or ambiguous successful end invalidates the batch.
+- received is controller wall time on callback entry, after possible
+  transport and queue delay. Unreachable and skipped observations can
+  have receipt but no measurement. Never substitute receipt for completion.
+- generated is controller time at final statistics. Reject reversed order.
+  The check does not establish clock synchronization or freshness.
+
+Seen hosts without the registered task get missing_result. Unseen members
+remain absent. Neither has an invented receipt. Earlier unreachable events
+retain their own receipt. Invalid batches, duplicates or unexpected hosts
+suppress publication. Partial coverage is published explicitly incomplete.
+Do not infer a successful export from Ansible's exit status.
+
+### Local recovery and limits
+
+Only counts, statuses, opaque IDs, times and fixed metadata reach the
+16 KiB artifact. Write a private temporary file in the same directory,
+flush, sync and replace atomically. Exceptions emit a fixed warning.
+Interrupted or rejected runs may leave the previous file unchanged.
+Never treat its presence as evidence of a new run. Use one writer and
+require a matching run window before downstream use. Hard interruption
+can leave a private temporary file. No reader should consume it.
+
+The [offline tests](../../tests/test_health_handoff.py) use Ansible
+TaskResult.clean_copy with fictional events and disposable directories.
+Run with the repository validation environment containing ansible-core
+2.18.19. Require the handoff suite to run without skips. Validate Rocky's
+actual callback API, task identity, target clocks, inventory binding and
+failure visibility before authorizing any collection. Protected remote
+delivery, approved household mapping and production publication remain gated.
