@@ -1,2 +1,3 @@
 # Eligible for an individually authorized observation. No automatic collection.
 ubuntu-dev01: {id: h0001, zone: America/Chicago}
+ai-worker01: {id: h0002, zone: America/Chicago}
