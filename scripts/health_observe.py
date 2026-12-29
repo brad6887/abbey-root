@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import signal
 import socket
@@ -69,15 +70,27 @@ def select(host):
     # Enrollment groups can repeat an alias with no connection attributes.
     matches = [group["hosts"][host] for group in groups.values()
                if host in group.get("hosts", {}) and group["hosts"][host]]
-    ensure(len(matches) == 1 and set(matches[0]) == {"ansible_host", "ansible_user"}, reason)
+    fields = {"ansible_host", "ansible_user"}
+    if host == CONTROLLER:
+        fields.add("ansible_connection")
+    ensure(len(matches) == 1 and set(matches[0]) == fields, reason)
     connection = matches[0]
     ensure(re.fullmatch(r"[a-z_][a-z0-9_-]*", connection["ansible_user"]), reason)
     address = ipaddress.ip_address(connection["ansible_host"])
     ensure(address.is_private and not address.is_loopback and not address.is_link_local
            and not address.is_unspecified, reason)
+    if host == CONTROLLER:
+        ensure(connection["ansible_connection"] == "local" and
+               socket.gethostname().split(".")[0] == host and
+               os.geteuid() != 0 and pwd.getpwuid(os.geteuid()).pw_name == connection["ansible_user"],
+               reason)
+        # Local Ansible runs as the launching account. Never pass SSH overrides.
+        connection = {"ansible_connection": "local"}
+    else:
+        connection = dict(connection, ansible_connection="ssh")
     scope = {host: allowed[host]}
     convert(json.dumps(dict(expected=scope, results=[])).encode())
-    return scope, dict(connection, ansible_connection="ssh", ansible_python_interpreter="/usr/bin/python3")
+    return scope, dict(connection, ansible_python_interpreter="/usr/bin/python3")
 
 
 def check_play():

@@ -30,6 +30,10 @@ It cannot verify SSH reachability, host keys, target clocks or live results.
   remains authoritative for address and login. Only a single explicit
   enrolled alias with one unambiguous connection definition is supported.
   Reject patterns, groups and duplicate options. Never infer a fleet.
+- Only the enrolled controller may use an explicit local connection.
+  Its short hostname and non-root effective account must match inventory.
+  The isolated local target uses the same interpreter, task and evidence
+  checks. All other targets require the strict SSH path.
 - A private temporary one-host inventory and isolated Ansible configuration
   exclude unrelated group variables and Vault. SSH is noninteractive with
   strict host-key checking, no host-key updates, no multiplexing and no

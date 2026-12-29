@@ -95,6 +95,37 @@ class Operator(unittest.TestCase):
         with self.assertRaises(op.Rejected):
             op.check_play()
 
+    def local_inventory(self, host, transport="local"):
+        data = yaml.safe_load(self.inventory.read_text())
+        data["all"]["children"]["fiction"]["hosts"] = {
+            host: dict(ansible_connection=transport, ansible_user="fiction", ansible_host="192.0.2.1")}
+        self.inventory.write_text(yaml.safe_dump(data))
+
+    def test_local_requires_exact_controller_and_account(self):
+        self.assertEqual(op.select(HOST)[1]["ansible_connection"], "ssh")
+        self.local_inventory(HOST)
+        with self.assertRaises(op.Rejected):
+            op.select(HOST)
+        with patch.object(op, "CONTROLLER", HOST), patch.object(op.os, "geteuid", return_value=1234), \
+                patch.object(op.pwd, "getpwuid") as account, patch.object(op.socket, "gethostname") as name:
+            name.return_value = HOST
+            account.return_value.pw_name = "fiction"
+            self.assertEqual(op.select(HOST)[1], {"ansible_connection": "local",
+                                                 "ansible_python_interpreter": "/usr/bin/python3"})
+            name.return_value = "other"
+            with self.assertRaises(op.Rejected):
+                op.select(HOST)
+            name.return_value = HOST
+            with patch.object(op.os, "geteuid", return_value=0), self.assertRaises(op.Rejected):
+                op.select(HOST)
+            account.return_value.pw_name = "other"
+            with self.assertRaises(op.Rejected):
+                op.select(HOST)
+            account.return_value.pw_name = "fiction"
+            self.local_inventory(HOST, "ssh")
+            with self.assertRaises(op.Rejected):
+                op.select(HOST)
+
     def test_effective_scope(self):
         hosts = ("hosts (1):\n  "+HOST+"\n")*3
         ok = (0, "", False)
@@ -177,24 +208,27 @@ class Operator(unittest.TestCase):
         store.ENROLLMENT.write_text(yaml.safe_dump(members))
         active = HOST
 
-        def local(host):
-            self.assertEqual(host, active)
-            return {host: members[host]}, {"ansible_connection": "local"}
+        def simulate_controller():
+            self.local_inventory(active)
+            with patch.object(op, "CONTROLLER", active), patch.object(op.os, "geteuid", return_value=1234), \
+                    patch.object(op.pwd, "getpwuid") as account:
+                account.return_value.pw_name = "fiction"
+                return self.run_main(active)
 
         def child(args, env, folder):
             self.assertIn("StrictHostKeyChecking=yes", env["ANSIBLE_SSH_ARGS"])
             if "ABBEY_HEALTH_RUN" in env:
                 self.assertEqual(env["ABBEY_HEALTH_SYSTEM"], members[active]["id"])
                 inventory = yaml.safe_load((folder/"single.yml").read_text())
-                self.assertEqual(inventory["all"]["hosts"], {active: {"ansible_connection": "local"}})
+                self.assertEqual(inventory["all"]["hosts"], {active: {
+                    "ansible_connection": "local", "ansible_python_interpreter": "/usr/bin/python3"}})
                 if outcome == "no_start":
                     return 0, "PRIVATE_LOG", False
                 env["FIXTURE_OUTCOME"] = outcome
                 args = [sys.executable, "-c", CHILD, *args[3:]]
             return original(args, env, folder)
 
-        with patch.object(op, "select", side_effect=local), \
-                patch.object(op, "invoke", side_effect=child):
+        with patch.object(op, "invoke", side_effect=child):
             for outcome, expected, reason in (("zero", 0, "0 failed units"),
                                               ("no_start", 1, "No new evidence"),
                                               ("problem", 0, "attention required"),
@@ -202,7 +236,7 @@ class Operator(unittest.TestCase):
                                               ("skip", 1, "skipped"),
                                               ("unreachable", 1, "unreachable"),
                                               ("zero", 0, "Verified")):
-                code, output = self.run_main()
+                code, output = simulate_controller()
                 self.assertEqual(code, expected, (outcome, output))
                 self.assertIn(reason, output)
                 handoff = health_verified.current(self.state)
@@ -214,7 +248,7 @@ class Operator(unittest.TestCase):
             first = (self.state/health_verified.FILE).read_bytes()
             active = second
             for outcome, code in (("problem", 0), ("error", 1)):
-                self.assertEqual(self.run_main(active)[0], code)
+                self.assertEqual(simulate_controller()[0], code)
                 self.assertEqual((self.state/health_verified.FILE).read_bytes(), first)
                 rows = health_verified.retained(self.root, ["h0001", "h0002"])
                 self.assertEqual(rows[0]["observation"]["value"], 0)

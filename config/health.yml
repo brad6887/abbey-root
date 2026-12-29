@@ -1,3 +1,8 @@
 # Eligible for an individually authorized observation. No automatic collection.
 ubuntu-dev01: {id: h0001, zone: America/Chicago}
 ai-worker01: {id: h0002, zone: America/Chicago}
+rocky-ansible01: {id: h0003, zone: America/Chicago}
+edge01: {id: h0004, zone: America/Chicago}
+sensor01: {id: h0005, zone: America/Chicago}
+sites01: {id: h0006, zone: America/Chicago}
+glass-onion: {id: h0007, zone: America/Chicago}
