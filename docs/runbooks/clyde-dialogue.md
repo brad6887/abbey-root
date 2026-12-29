@@ -1,9 +1,9 @@
 # Clyde dialogue provisioning candidate
 
-Development only. Require approved committed application and Abbey revisions,
+Require approved committed application and Abbey revisions,
 synchronized clean Rocky checkout and explicit host-change authorization.
 Do not run this through the administrator key synchronization play.
-No firewall, listener, daemon, dashboard or model changes are required.
+Preserve system SSH, firewall, shared Ollama and existing dashboard integrations.
 
 ## Before provisioning
 
@@ -72,6 +72,13 @@ approved execution without --check.
 ANSIBLE_HOST_KEY_CHECKING=True ansible-playbook playbooks/clyde-voice.yml --limit ubuntu-dev01 --check -e @/protected/worker-vars.yml
 ```
 
+Before installing, verify that the inventory LAN destination presents the
+pinned ai-worker01 key and sees the exact Ubuntu Dev source in the grant.
+The system worker alone binds its root-owned hosts file over /etc/hosts.
+Check resolution inside its mount namespace before accepting service access.
+Inventory drift blocks audit and activation. Withdraw and reinstall after
+reviewing a route change. Never widen the grant to compensate for DNS.
+
 Supply clyde_approved_revision and voice_action. Use these operations in order.
 
 1. With install, supply voice_release (full application commit) and
@@ -137,7 +144,7 @@ limits above. Review the complete change and recovery plan before any play.
 |---|---|---|
 | Controller and export | Clean approved Rocky revision, both inventory entries, verified application export and two SHA-256 maps as above | Syntax and isolated copies tested. Recheck inventory, committed hashes and administrative recovery before use. |
 | Client identity and unit | Voice install with five modules creates the locked system user and disabled system unit | Container account cycles passed. Verify effective groups, sudo denial, unit scope and no overrides on a system manager. |
-| Offline models | Assets operation with private archive and independent digest yields verified worker-readable tree | Isolated use passed. Require external approval of contents, versions and digest before installation. |
+| Offline models | Assets operation with private archive and independent digest yields verified worker-readable tree | Isolated use passed. Compare the package with the existing private approval before installation. |
 | Credential preparation | Credential play with new generation and verified pin stages a private pair and trust file without selecting them | Isolated staging passed. Check ownership and effective pin on the supervised path. |
 | Dialogue identity and adapter | Dialogue install with three modules and staged public grant creates locked account, fixed login executable and source restriction | Container install and audit passed. Confirm actual PAM, restricted SSH, source, forced command and denied forwarding. |
 | Activation and admission | Voice activate with approved generation, pin and manifest supplies systemd credentials and creates the 0660 request socket | Installed guest unit tested. Recheck managed UID, peer denial, no agent and denial on bad trust. |
@@ -184,3 +191,43 @@ Require an independent cleanup path even if the guest test exits early.
    only that disposable root and workspace, including retained model data,
    guest host keys and test grants. Never run the removal test on a
    permanent host.
+
+## Managed appliance admission and rollback
+
+Use the private 4,001-file bundle approved for household use on December 29.
+Compare with the digest in Glass Onion’s CLYDE_VOICE.md, Alan production gate.
+Use the frozen Qwen profile (thinking off, 160 tokens). Confirm the installed
+model digest before admission. No shared model settings change.
+
+1. On Ubuntu Dev use a clean detached worktree of the approved Glass Onion
+   commit if local records exist. Set PORTAL_WORKTREE to its absolute path.
+   Run `bash scripts/portal/build "$revision" "$private_output" --managed-clyde`.
+   Default builds omit capture. Keep the previous release and its matching
+   protected Traffic configuration available.
+2. From the clean Rocky checkout use `playbooks/clyde-access.yml` with one
+   exact --limit, clyde_approved_revision and access_action. Check before
+   applying. For broker and relay set access_release to the reviewed backend
+   commit and access_manifest to the three reviewed SHA-256 entries for
+   conversation.py, isolated_service.py and transport.py in the fixed export.
+3. Install worker, assets and dialogue as above, keeping the worker stopped.
+   On glass-onion use broker with a fresh generation and independently
+   verified Ubuntu Dev host pin. On ubuntu-dev01 use relay with broker_public
+   from the staged public sidecar. Check the private host mappings, actual
+   source grants, fixed commands and denial of unrelated operations.
+4. Activate the worker, then start the appliance broker with start. Check
+   socket ownership and cancellation with bounded synthetic input. Check
+   restart recovery before admission. No development forwards are needed.
+   Follow portal release controls. Use open on glass-onion for the exact
+   challenge and turn routes. Verify nginx, no-store, same-origin enforcement
+   and dashboard health. Reload the kiosk under supervision. Confirm the SP92
+   permission and Shift+C, release, mute, interruption and audible idle start.
+5. To withdraw use close on glass-onion, verify route denial, stop the broker
+   with stop, revoke relay access on ubuntu-dev01, withdraw the worker and
+   revoke dialogue access. Drain dedicated connections. Roll back the portal
+   to the retained release with its matching protected configuration and reload
+   the kiosk to remove capture. Closing the routes alone blocks transmission
+   but does not remove the browser control. Preserve model assets and pins.
+   For Llama fallback verify the installed llama3.2:latest digest and use the
+   reviewed dialogue export from Glass Onion 2e9ed8edb3b0328e72e9724eb36aeda592209c62
+   while withdrawn. Audit the new manifest and test a bounded turn before
+   reopening. Never replace the shared listener or use a development tunnel.

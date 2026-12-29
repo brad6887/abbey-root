@@ -1,0 +1,76 @@
+---
+- name: Require independently collected public grant and inventory source
+  ansible.builtin.assert:
+    that:
+      - broker_public is match('^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}\\Z')
+      - hostvars['glass-onion'].ansible_host is match('^[0-9]{1,3}([.][0-9]{1,3}){3}\\Z')
+  no_log: true
+
+- name: Install protocol-only shell
+  ansible.builtin.copy:
+    src: login
+    dest: /usr/local/libexec/clyde-relay/login
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create private submission group
+  ansible.builtin.group:
+    name: clyde-relay
+    system: true
+
+- name: Install relay with locked password
+  ansible.builtin.user:
+    name: clyde-relay
+    group: clyde-relay
+    groups: ''
+    append: false
+    password: '!'
+    shell: /usr/local/libexec/clyde-relay/login
+    home: /var/lib/clyde-relay
+    create_home: false
+    system: true
+  when: not ansible_check_mode or getent_passwd['clyde-relay'] is not none
+  no_log: true
+
+- name: Install restricted grant and lock location
+  when: not ansible_check_mode or getent_passwd['clyde-relay'] is not none
+  block:
+    - name: Keep login directories root controlled
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: clyde-relay
+        mode: '0750'
+      loop: [/var/lib/clyde-relay, /var/lib/clyde-relay/.ssh]
+    - name: Prepare volatile relay lock at boot
+      ansible.builtin.copy:
+        dest: /etc/tmpfiles.d/clyde-relay.conf
+        content: "d /run/clyde-relay 0700 clyde-relay clyde-relay -\n"
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Prepare volatile relay lock now
+      ansible.builtin.file:
+        path: /run/clyde-relay
+        state: directory
+        owner: clyde-relay
+        group: clyde-relay
+        mode: '0700'
+    - name: Admit only the appliance for the fixed operation
+      ansible.builtin.copy:
+        dest: /var/lib/clyde-relay/.ssh/authorized_keys
+        content: 'restrict,from="{{ hostvars["glass-onion"].ansible_host }}",command="clyde-voice-v1" {{ broker_public }}'
+        owner: root
+        group: clyde-relay
+        mode: '0640'
+      no_log: true
+      diff: false
+    - name: Select the dedicated peer before activation
+      ansible.builtin.copy:
+        dest: /opt/clyde/voice/relay.enabled
+        content: "relay\n"
+        owner: root
+        group: root
+        mode: '0644'

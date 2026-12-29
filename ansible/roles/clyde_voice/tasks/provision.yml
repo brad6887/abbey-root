@@ -1,4 +1,9 @@
 ---
+- name: Reserve the socket submission group
+  ansible.builtin.group:
+    name: clyde-relay
+    system: true
+
 - name: Create dedicated system group
   ansible.builtin.group:
     name: clyde-voice

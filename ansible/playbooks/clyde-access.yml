@@ -1,0 +1,17 @@
+---
+- name: Manage only the appliance broker or the voice relay
+  hosts: glass-onion:ubuntu-dev01
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require a clean approved controller and exact target
+      ansible.builtin.assert:
+        that:
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname in ['glass-onion', 'ubuntu-dev01']
+          - clyde_approved_revision is match('^[a-f0-9]{40}$')
+          - clyde_approved_revision == lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' rev-parse HEAD')
+          - lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' status --porcelain --untracked-files=normal') == ''
+  roles:
+    - clyde_access

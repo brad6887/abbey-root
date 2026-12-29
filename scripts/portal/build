@@ -4,6 +4,19 @@ set -euo pipefail
 umask 077
 test "$(hostname -s)" = ubuntu-dev01
 app=/home/bcooke/git/glass-onion
+export VITE_CLYDE_MANAGED=0
+case "${3:-}" in
+  --managed-clyde) export VITE_CLYDE_MANAGED=1 ;;
+  '') ;;
+  *) exit 2 ;;
+esac
+# A detached clean worktree can isolate the approved source from local records.
+browsers=$app/app/.playwright
+if [[ -n "${PORTAL_WORKTREE:-}" ]]; then
+  test "$(git -C "$PORTAL_WORKTREE" rev-parse --path-format=absolute --git-common-dir)" = "$app/.git"
+  if git -C "$PORTAL_WORKTREE" symbolic-ref -q HEAD; then exit 1; fi
+  app=$(realpath -e "$PORTAL_WORKTREE")
+fi
 rev=${1:?full approved commit}
 out=$(realpath -e "${2:?existing private output directory}")
 case "$out/" in "$HOME/git/"*) exit 1;; esac
@@ -15,7 +28,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 git -C "$app" archive "$rev" | tar -xC "$tmp"
 cd "$tmp"
-ln -s "$app/app/.playwright" app/.playwright
+ln -s "$browsers" app/.playwright
 scripts/npm ci --no-audit --no-fund
 scripts/npm run typecheck
 scripts/npm run lint

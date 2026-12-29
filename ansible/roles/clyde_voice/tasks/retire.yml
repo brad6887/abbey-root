@@ -28,4 +28,4 @@
   ansible.builtin.file:
     path: "/opt/clyde/voice/{{ item }}"
     state: absent
-  loop: [conversation.py, isolated_service.py, model_turn.py, piper_audio.py, transport.py]
+  loop: [conversation.py, isolated_service.py, model_turn.py, piper_audio.py, transport.py, hosts, relay.enabled]

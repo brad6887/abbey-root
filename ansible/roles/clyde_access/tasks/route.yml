@@ -1,0 +1,66 @@
+---
+- name: Require the approved base configuration or the Clyde candidate
+  ansible.builtin.stat:
+    path: /opt/glass-onion/nginx.conf
+    checksum_algorithm: sha256
+  register: portal_config
+  failed_when: >-
+    not portal_config.stat.isreg or portal_config.stat.uid != 0 or
+    portal_config.stat.checksum not in ['7db54bf2af8efa23f613294644991c5efc9930b2804ef29c348db07c220e1b47',
+    lookup('file', role_path ~ '/../portal/files/nginx.conf', rstrip=false) | hash('sha256')]
+
+- name: Verify socket readiness before routing
+  ansible.builtin.stat:
+    path: /run/clyde-broker/request.sock
+  register: broker_socket
+  failed_when: not broker_socket.stat.issock or broker_socket.stat.mode != '0660' or broker_socket.stat.pw_name != 'clyde-broker' or broker_socket.stat.gr_name != 'www-data'
+  when: access_action == 'open'
+
+- name: Test and activate only the reviewed loopback routes
+  block:
+    - name: Install private routes
+      ansible.builtin.copy:
+        src: clyde.enabled
+        dest: /opt/glass-onion/clyde.enabled
+        owner: root
+        group: root
+        mode: '0644'
+      when: access_action == 'open'
+      register: admission
+    - name: Withdraw private routes
+      ansible.builtin.file:
+        path: /opt/glass-onion/clyde.enabled
+        state: absent
+      when: access_action == 'close'
+      register: removal
+    - name: Add or roll back only the optional include
+      ansible.builtin.lineinfile:
+        path: /opt/glass-onion/nginx.conf
+        line: '        include /opt/glass-onion/clyde.enable[d];'
+        insertafter: 'include /opt/glass-onion/abbey-health'
+        state: "{{ 'present' if access_action == 'open' else 'absent' }}"
+      register: include_gate
+    - name: Test syntax as the portal identity
+      ansible.builtin.command: runuser -u www-data -- /usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.conf
+      changed_when: false
+    - name: Reload the existing portal only on change
+      ansible.builtin.systemd_service:
+        name: glass-onion
+        state: reloaded
+      when: admission.changed or removal.changed or include_gate.changed
+  rescue:
+    - name: Disable failed admission
+      ansible.builtin.file:
+        path: /opt/glass-onion/clyde.enabled
+        state: absent
+    - name: Restore the previous portal configuration
+      ansible.builtin.lineinfile:
+        path: /opt/glass-onion/nginx.conf
+        line: '        include /opt/glass-onion/clyde.enable[d];'
+        state: absent
+    - name: Reload the restored portal
+      ansible.builtin.systemd_service:
+        name: glass-onion
+        state: reloaded
+    - ansible.builtin.fail:
+        msg: Clyde routes were withdrawn after validation or reload failed.

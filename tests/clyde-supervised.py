@@ -15,7 +15,7 @@ BASE = Path('/etc/clyde/credentials')
 HOST = 'ubuntu-dev01'
 AI = 'ai-worker01'
 DIGEST = '99899cbb6f23cd2980459d9208c8f3b0dbd243d673612598e9c253bda992e8be'
-REV = 'dd76a6548716a13f22cd5a476f718f5341295e36'
+REV = '718783342ad29481ca989f8b05cac4d8a1a09c68'
 EXPORT = Path('/var/lib/abbey/clyde') / REV
 A, B = 'a'*16, 'b'*16
 
@@ -189,11 +189,12 @@ def synthetic():
             size = int(self.headers['Content-Length'])
             assert 0 < size <= 65536
             data = json.loads(self.rfile.read(size))
-            assert data['model'] == 'llama3.2:latest'
+            assert data['model'] == 'qwen3:8b' and data['think'] is False
+            assert data['options']['num_predict'] == 160
             messages = data['messages']
             question = messages[-1]['content'].lower()
             if 'river' in question and 'city' in question:
-                assert len(messages)==4 and messages[-2]['content']=='Paris.'
+                assert len(messages)==10 and messages[-2]['content']=='Paris.'
                 assert 'france' in messages[-3]['content'].lower()
                 reply = 'The Seine.'
             else:

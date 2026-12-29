@@ -1,0 +1,82 @@
+---
+- name: Limit operations to the correct host
+  ansible.builtin.assert:
+    that:
+      - >-
+        (inventory_hostname == 'glass-onion' and access_action in ['broker','start','stop','open','close'])
+        or (inventory_hostname == 'ubuntu-dev01' and access_action in ['relay','revoke'])
+
+- name: Verify reviewed broker and relay export
+  when: access_action in ['broker','relay']
+  block:
+    - name: Require the fixed bundle
+      ansible.builtin.assert:
+        that:
+          - access_release is match('^[0-9a-f]{40}$')
+          - access_manifest.keys() | sort == ['conversation.py','isolated_service.py','transport.py']
+    - name: Compare SHA-256 before transfer
+      ansible.builtin.stat:
+        path: "/var/lib/abbey/clyde/{{ access_release }}/{{ item }}"
+        checksum_algorithm: sha256
+      register: access_export
+      delegate_to: localhost
+      become: false
+      loop: "{{ access_manifest.keys() | list }}"
+      failed_when: not access_export.stat.isreg or access_export.stat.checksum != access_manifest[item]
+    - name: Refuse unrelated identities
+      ansible.builtin.getent:
+        database: passwd
+        key: "clyde-{{ access_action }}"
+        fail_key: false
+    - name: Validate dedicated shell and home on repeat
+      ansible.builtin.assert:
+        that:
+          - >-
+            getent_passwd['clyde-' ~ access_action] is none or
+            getent_passwd['clyde-' ~ access_action][4:] ==
+            (['/var/lib/clyde-relay','/usr/local/libexec/clyde-relay/login'] if access_action == 'relay'
+            else ['/nonexistent','/usr/sbin/nologin'])
+    - name: Reject unsafe existing paths
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ ['/usr/local/libexec/clyde-' ~ access_action] + (['/var/lib/clyde-relay','/var/lib/clyde-relay/.ssh'] if access_action == 'relay' else ['/etc/clyde-broker']) }}"
+      register: access_dir
+      failed_when: access_dir.stat.exists and (not access_dir.stat.isdir or access_dir.stat.uid != 0 or access_dir.stat.wgrp or access_dir.stat.woth)
+    - name: Install reviewed code under root ownership
+      ansible.builtin.file:
+        path: "/usr/local/libexec/clyde-{{ access_action }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Copy fixed modules
+      ansible.builtin.copy:
+        src: "/var/lib/abbey/clyde/{{ access_release }}/{{ item }}"
+        dest: "/usr/local/libexec/clyde-{{ access_action }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop: "{{ access_manifest.keys() | list }}"
+
+- ansible.builtin.include_tasks: relay.yml
+  when: access_action == 'relay'
+
+- name: Revoke new relay access
+  ansible.builtin.file:
+    path: /var/lib/clyde-relay/.ssh/authorized_keys
+    state: absent
+  when: access_action == 'revoke'
+
+- ansible.builtin.include_tasks: broker.yml
+  when: access_action == 'broker'
+
+- name: Change only the broker lifecycle
+  ansible.builtin.systemd_service:
+    name: clyde-broker.service
+    daemon_reload: true
+    enabled: "{{ access_action == 'start' }}"
+    state: "{{ 'started' if access_action == 'start' else 'stopped' }}"
+  when: access_action in ['start','stop']
+
+- ansible.builtin.include_tasks: route.yml
+  when: access_action in ['open','close']

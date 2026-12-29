@@ -23,6 +23,7 @@
   when: voice_action == 'install'
   block:
     - ansible.builtin.import_tasks: export.yml
+    - ansible.builtin.import_tasks: hosts.yml
     - ansible.builtin.import_tasks: provision.yml
     - name: Load unit without starting it
       ansible.builtin.systemd_service:
@@ -46,6 +47,7 @@
 - name: Verify unit provenance and account policy
   when: voice_action in ['activate','audit']
   block:
+    - ansible.builtin.import_tasks: hosts.yml
     - name: Reject overrides or different system identities
       ansible.builtin.assert:
         that:
@@ -101,13 +103,20 @@
       ansible.builtin.wait_for:
         path: /run/clyde-voice/request.sock
         timeout: 10
+    - name: Check for the managed relay selector
+      ansible.builtin.stat:
+        path: /opt/clyde/voice/relay.enabled
+      register: relay_selector
+      failed_when: >-
+        relay_selector.stat.exists and (not relay_selector.stat.isreg or
+        relay_selector.stat.uid != 0 or relay_selector.stat.mode != '0644')
     - name: Check socket access
       ansible.builtin.stat:
         path: /run/clyde-voice/request.sock
       register: voice_socket
       failed_when: >-
         not voice_socket.stat.issock or voice_socket.stat.pw_name != 'clyde-voice'
-        or voice_socket.stat.gr_name != 'clyde-voice' or voice_socket.stat.mode != '0660'
+        or voice_socket.stat.gr_name != ('clyde-relay' if relay_selector.stat.exists else 'clyde-voice') or voice_socket.stat.mode != '0660'
   rescue:
     - ansible.builtin.include_tasks: withdraw.yml
     - ansible.builtin.fail:

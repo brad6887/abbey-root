@@ -1,0 +1,16 @@
+#!/usr/bin/python3 -IB
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from isolated_service import adapter
+
+if (sys.argv[1:] != ['-c', 'clyde-voice-v1'] or
+        any(os.environ.get(k) for k in ('SSH_TTY','SSH_AUTH_SOCK','DISPLAY'))):
+    sys.exit(1)
+try:
+    asyncio.run(adapter('voice', Path('/run/clyde-relay'), '/run/clyde-voice/request.sock'))
+except Exception:
+    sys.exit(1)

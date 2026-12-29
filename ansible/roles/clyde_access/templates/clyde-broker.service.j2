@@ -1,0 +1,44 @@
+[Unit]
+Description=Clyde private kiosk broker
+After=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+User=clyde-broker
+Group=www-data
+RuntimeDirectory=clyde-broker
+RuntimeDirectoryMode=0750
+UMask=0077
+LoadCredential=key:/etc/clyde-broker/{{ clyde_generation }}/key
+LoadCredential=pins:/etc/clyde-broker/{{ clyde_generation }}/pins
+ExecStart=/usr/bin/python3 -IB /usr/local/libexec/clyde-broker/isolated_service.py managed-broker
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+KillMode=control-group
+CPUQuota=50%
+MemoryMax=128M
+MemorySwapMax=0
+TasksMax=64
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+BindReadOnlyPaths=/usr/local/libexec/clyde-broker/hosts:/etc/hosts
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
