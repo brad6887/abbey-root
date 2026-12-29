@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - inventory_hostname == 'ubuntu-dev01'
-      - voice_action in ['install','activate','audit','withdraw','purge','remove']
+      - voice_action in ['install','assets','activate','audit','withdraw','purge','remove']
       - voice_action != 'purge' or clyde_generation is match('^[0-9a-f]{16}\\Z')
 
 - ansible.builtin.import_tasks: identity.yml
@@ -39,6 +39,9 @@
   changed_when: false
   register: voice_status
   when: voice_action != 'install' and voice_unit.stat.exists
+
+- ansible.builtin.include_tasks: assets.yml
+  when: voice_action == 'assets'
 
 - name: Verify unit provenance and account policy
   when: voice_action in ['activate','audit']

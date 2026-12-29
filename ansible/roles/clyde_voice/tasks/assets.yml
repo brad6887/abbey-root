@@ -1,0 +1,18 @@
+---
+- name: Require a withdrawn, inactive worker and independently approved offline digest
+  ansible.builtin.assert:
+    that:
+      - not voice_active.stat.exists
+      - "'ActiveState=inactive' in voice_status.stdout_lines"
+      - "'UnitFileState=disabled' in voice_status.stdout_lines"
+      - voice_assets_sha256 is match('^[0-9a-f]{64}\\Z')
+
+- name: Verify private local snapshot and publish only a new complete asset tree
+  ansible.builtin.script: >-
+    assets.py {{ voice_assets_sha256 }} {{ 'check' if ansible_check_mode else 'install' }}
+  args:
+    executable: /usr/bin/python3 -IB
+  check_mode: false
+  register: voice_assets_result
+  changed_when: voice_assets_result.stdout | trim == 'new'
+  failed_when: voice_assets_result.rc != 0 or voice_assets_result.stdout | trim not in ['new', 'verified']
