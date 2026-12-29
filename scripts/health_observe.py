@@ -51,10 +51,25 @@ def arguments(args):
     observe.add_argument("--check", required=True, action="append", choices=CHECKS)
     observe.add_argument("--preflight-only", action="store_true",
                          help="Check local prerequisites and selection without contacting the host")
+    subs.add_parser("round", allow_abbrev=False, help="Run one controller-managed collection window")
+    refresh = subs.add_parser("refresh", allow_abbrev=False, help="Observe again and publish the full report")
+    refresh.add_argument("--all", action="count", default=0, help="All 15 approved checks, once each")
+    refresh.add_argument("--host", action="append", default=[], metavar="HOST")
+    refresh.add_argument("--check", action="append", default=[], choices=CHECKS)
     if args == ["help"]:
         parser.print_help()
         parser.exit()
     opts = parser.parse_args(args)
+    if opts.command == "refresh":
+        from scripts import health_round
+        try:
+            plan = health_round.selection(opts.all, opts.host, opts.check)
+        except ValueError:
+            parser.error("invalid refresh")
+        sys.exit(health_round.main(plan))
+    if opts.command == "round":
+        from scripts import health_round
+        sys.exit(health_round.main())
     if len(opts.host) != 1 or len(opts.check) != 1:
         parser.error("duplicate")
     return opts.host[0], opts.preflight_only, opts.check[0]

@@ -1,0 +1,28 @@
+[Unit]
+Description=Collect and publish one verified Abbey Health round
+After=network-online.target time-sync.target abbey-health-publish.socket
+Wants=network-online.target
+Requires=abbey-health-publish.socket
+
+[Service]
+Type=oneshot
+User=bcooke
+WorkingDirectory=/home/bcooke/git/abbey-root
+Environment=HOME=/home/bcooke PATH=/usr/bin:/bin LANG=C.UTF-8 GIT_OPTIONAL_LOCKS=0
+Environment=ABBEY_ROUND_REVISION={{ health_revision }}
+UnsetEnvironment=SSH_AUTH_SOCK SSH_AGENT_PID PYTHONPATH BASH_ENV
+ExecStart=/home/bcooke/git/abbey-root/tools/bin/abbey health round
+TimeoutStartSec=600
+TimeoutStopSec=10
+Restart=no
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/home/bcooke/.local/state/abbey-health /home/bcooke/.ansible
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+StandardInput=null
+StandardOutput=journal
+StandardError=journal

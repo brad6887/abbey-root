@@ -451,12 +451,12 @@ abbey git sync --limit ubuntu-dev01
 
 ### `abbey health`
 
-Verify one scoped read-only observation on the Rocky controller.
+Verify scoped observations and run approved Rocky collection windows.
 
 **Usage**
 
 ```text
-abbey health observe --host HOST --check {failed-units,availability,dns} [--preflight-only]
+abbey health <command>
 ```
 
 **Subcommands**
@@ -466,6 +466,13 @@ abbey health observe --host HOST --check {failed-units,availability,dns} [--pref
   - `--host` - One enrolled inventory alias. Groups and patterns are rejected.
   - `--check` - Choose failed-units, availability or dns (Edge only).
   - `--preflight-only` - Validate local scope and prerequisites without contacting the target.
+- `refresh` - Observe one approved target and check or the full roster, then publish one complete report.
+  - `abbey health refresh (--host HOST --check CHECK | --all)`
+  - `--host` - One enrolled inventory alias with --check.
+  - `--check` - One approved check for that host.
+  - `--all` - All fifteen approved checks, once each.
+- `round` - Collect and publish once in the approved controller window.
+  - `abbey health round`
 
 **Examples**
 

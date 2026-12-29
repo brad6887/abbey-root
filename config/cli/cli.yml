@@ -399,10 +399,20 @@ commands:
 
   health:
     category: lab
-    description: Verify one scoped read-only observation on the Rocky controller.
-    usage: abbey health observe --host HOST --check {failed-units,availability,dns} [--preflight-only]
+    description: Verify scoped observations and run approved Rocky collection windows.
+    usage: abbey health <command>
     hidden: false
     subcommands:
+      refresh:
+        description: Observe one approved target and check or the full roster, then publish one complete report.
+        usage: abbey health refresh (--host HOST --check CHECK | --all)
+        options:
+          --host: One enrolled inventory alias with --check.
+          --check: One approved check for that host.
+          --all: All fifteen approved checks, once each.
+      round:
+        description: Collect and publish once in the approved controller window.
+        usage: abbey health round
       observe:
         description: Validate one enrolled target and verify failed units, availability or the approved Edge DNS answer.
         usage: abbey health observe --host HOST --check {failed-units,availability,dns} [--preflight-only]

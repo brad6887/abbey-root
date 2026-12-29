@@ -1,4 +1,4 @@
-# Eligible for an individually authorized observation. No automatic collection.
+# Enrollment alone does not add a system to the approved round.
 ubuntu-dev01: {id: h0001, zone: America/Chicago}
 ai-worker01: {id: h0002, zone: America/Chicago}
 rocky-ansible01: {id: h0003, zone: America/Chicago}

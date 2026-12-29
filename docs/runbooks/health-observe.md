@@ -133,7 +133,7 @@ The [execution contract](../architecture/HEALTH_SNAPSHOT.md#independent-executio
 defines the four-hour age limit, original measurement timestamps, private
 file checks and single-use identity. Keep controller evidence under
 `~/.local/state/abbey-health` with directories 0700 and files 0600. Expiration withdraws evidence from use. It does not erase files.
-No database, report history service or dashboard delivery is involved.
+The single observe command does not publish to the dashboard.
 
 On contention, wait for the owner to finish. Do not remove locks or reuse
 an old intent. Check protected scope ownership, enrollment, plugin paths
@@ -143,3 +143,94 @@ unknown clocks, publication failures and expired evidence as unverified.
 If interrupted, a remote command may already have run. Do not retry
 automatically. Preserve previous evidence for diagnosis and obtain fresh
 authorization before another observation.
+
+## Scheduled rounds and Force Refresh
+
+Rocky runs `abbey health round` through one system timer at **05:45 and
+09:30 America/Chicago**. Local wall time follows CST and CDT. The first
+round normally covers early morning and the second extends coverage through
+about 13:30. A late start beyond two minutes is rejected. No missed run
+is replayed. The private per-slot day marker under `rounds/` is committed
+before any observation and survives interruption. Never clear it to retry.
+
+The fixed [roster](../../scripts/health_daily.py) supplies seven availability
+and seven failed-units checks. Edge alone also receives dns. No target
+discovery or extra probes are allowed. Each round attempts each selection
+once, then at most one restricted publication. The observer runs its
+single-task preflight inside every invocation. A blocked or incomplete
+check can leave other observations publishable. Missing evidence stays
+unknown. A nonzero count is a valid measurement. A failed DNS answer
+needs attention even when verified. The report cannot extend a check's
+four-hour deadline or survive its Central day as current evidence.
+
+Use Force Refresh only under explicit operator authorization on Rocky.
+Prefer a single check. The second example refreshes all fifteen.
+
+```sh
+abbey health refresh --host edge01 --check dns
+abbey health refresh --all
+```
+
+Both paths take the same nonblocking round lock. A busy request exits
+without queueing. The command refuses a manual start from 23:49 until
+midnight to leave room for completion. It runs a new observation for each
+selection. The report includes all eligible retained checks with their
+original times. The dashboard reads it on its next refresh. Opening the
+dashboard cannot launch an observation. Avoid separate observation writers
+during a round.
+
+Read the per-check result and publication acknowledgement separately.
+Exit 0 means all selected checks completed and delivery was acknowledged.
+Exit 1 means attention is required despite acknowledged publication.
+Exit 2 indicates rejection, an incomplete round or unconfirmed publication.
+Exit 130 indicates interruption. Check installed revision before deciding
+on further action. There is no automatic retry. Preserve existing evidence
+and receiver history on failure.
+
+### Controller lifecycle
+
+Use the approved clean checkout on Rocky. The collection account owns
+the 0700 evidence tree and uses existing noninteractive keys with strict
+host checking. Confirm clocks, SSH trust without an agent, local controller
+identity, receiver readiness and available time first. The system service
+pins the reviewed commit and runs without elevation. The private 0600 Unix
+socket starts a short-lived health-out worker running the commissioned
+publisher. The collector never receives its key. No LAN listener is added.
+The CLI deadline is 590 seconds and systemd allows 600 seconds.
+
+From `ansible/` with the reviewed full SHA in `revision`, use
+`ANSIBLE_HOST_KEY_CHECKING=True` and preview changes with `--check`.
+For initial commissioning only, `health_action=stage` renders volatile
+services without a timer. After explicit approval, start the publisher
+socket, verify prerequisites, then create a root-owned 0600 empty
+`/run/abbey-health-supervised` and start `abbey-health-round.service`
+once within two minutes. Remove the permit immediately afterwards even on
+failure. Require success, matching evidence, installed revision and
+dashboard acceptance before persistence.
+
+```bash
+manage=(ansible-playbook playbooks/health-round.yml --limit rocky-ansible01 -e "health_revision=$revision")
+"${manage[@]}" -e health_action=install
+systemd-analyze verify /etc/systemd/system/abbey-health-*
+"${manage[@]}" -e health_action=enable
+systemctl list-timers abbey-health-round.timer
+journalctl -u abbey-health-round.service -n 25
+```
+
+Revalidate and repin deliberately after a controller source change.
+For rollback use `"${manage[@]}" -e health_action=disable`. Confirm the
+timer is inactive and disabled. Only if necessary stop the active round
+with `sudo systemctl stop abbey-health-round.service`. A transfer already
+sent may complete. Disabling the timer preserves authorized manual refresh,
+credentials, evidence, receiver history and the production reader.
+
+### Future Clyde action boundary
+
+An illustrative request is
+`{"action":"health.refresh","target":"edge01","check":"dns"}`.
+It grants no authority. A future adapter must authenticate the operator,
+resolve approved aliases, confirm the exact scope explicitly (especially
+all systems), rate-limit and audit each request. The execution layer must
+revalidate the fixed selection and return separate sanitized observation
+and delivery results. Never execute a transcript or generated shell string.
+No voice integration or network action endpoint is installed.

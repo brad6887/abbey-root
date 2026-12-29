@@ -1,0 +1,14 @@
+[Unit]
+Description=Private single-round publisher handoff
+
+
+[Socket]
+ListenStream=/run/abbey-health-publish.sock
+SocketUser=bcooke
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

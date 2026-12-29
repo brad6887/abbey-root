@@ -1,0 +1,13 @@
+[Unit]
+Description=Two Central morning Abbey Health rounds
+
+[Timer]
+OnCalendar=*-*-* 05:45:00 America/Chicago
+OnCalendar=*-*-* 09:30:00 America/Chicago
+Persistent=false
+RandomizedDelaySec=0
+AccuracySec=1s
+Unit=abbey-health-round.service
+
+[Install]
+WantedBy=timers.target

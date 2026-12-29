@@ -1,0 +1,19 @@
+[Unit]
+Description=Restricted Abbey Health publication
+
+[Service]
+User=health-out
+ExecStart=/usr/bin/python3 -IB /opt/abbey-health/health_publish.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=18
+TimeoutStopSec=2
+Restart=no
+Environment=PATH=/usr/bin:/bin
+UnsetEnvironment=SSH_AUTH_SOCK SSH_AGENT_PID
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077

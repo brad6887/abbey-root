@@ -1,0 +1,68 @@
+---
+- name: Manage the two Abbey Health collection windows
+  hosts: rocky-ansible01
+  gather_facts: false
+  vars:
+    checkout: /home/bcooke/git/abbey-root
+    units:
+      - abbey-health-publish@.service
+      - abbey-health-publish.socket
+      - abbey-health-round.service
+    temporary: "{{ health_action == 'stage' }}"
+  tasks:
+    - name: Require the explicit local controller and lifecycle operation
+      ansible.builtin.assert:
+        that:
+          - ansible_connection == 'local'
+          - ansible_limit | default('') == inventory_hostname
+          - health_action | default('') in ['stage', 'install', 'enable', 'disable']
+          - lookup('pipe', '/usr/bin/hostname -s') == inventory_hostname
+
+    - name: Verify the operator-approved revision
+      ansible.builtin.command: /usr/bin/git -C {{ checkout }} rev-parse HEAD
+      become: false
+      check_mode: false
+      changed_when: false
+      register: revision
+      failed_when: revision.stdout != health_revision or not (health_revision is match('^[a-f0-9]{40}$'))
+      when: health_action != 'disable'
+
+    - name: Stage volatile services or persist the accepted units
+      when: health_action in ['stage', 'install']
+      become: true
+      block:
+        - name: Install reviewed units without starting the round
+          ansible.builtin.template:
+            src: "health_round/{{ item }}.j2"
+            dest: "{{ '/run' if temporary else '/etc' }}/systemd/system/{{ item }}"
+            owner: root
+            group: root
+            mode: '0644'
+          loop: "{{ units + ([] if temporary else ['abbey-health-round.timer']) }}"
+
+        - name: Retire volatile staging after installation
+          ansible.builtin.file:
+            path: "/run/systemd/system/{{ item }}"
+            state: absent
+          loop: "{{ units }}"
+          when: not temporary
+
+        - name: Load definitions only
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+
+    - name: Keep the owner-only publisher socket available for manual refreshes
+      become: true
+      ansible.builtin.systemd_service:
+        name: abbey-health-publish.socket
+        enabled: true
+        state: started
+      when: health_action == 'install'
+
+    - name: Operate only the timer
+      become: true
+      ansible.builtin.systemd_service:
+        name: abbey-health-round.timer
+        enabled: "{{ health_action == 'enable' }}"
+        state: "{{ 'started' if health_action == 'enable' else 'stopped' }}"
+      when: health_action in ['enable', 'disable']
