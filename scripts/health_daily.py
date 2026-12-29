@@ -122,3 +122,19 @@ def assemble(directory):
         if retained:
             dns, = retained
     return _assemble(results, now_ms(), availability=availability, dns=dns)
+
+
+def withdrawal(created):
+    """A complete roster with no current claims. Never read or clear observation state."""
+    return _assemble([], created, availability=[], dns={"status": "missing"})
+
+
+if __name__ == "__main__":
+    # Only the protected evidence owner assembles. Pass stdout to the restricted publisher.
+    import sys
+    from scripts.health_publish import encode
+
+    if sys.argv[1:] not in ([], ["--withdraw"]) or sys.stdout.isatty():
+        sys.exit("Expected a protected publication pipe")
+    report = withdrawal(now_ms()) if sys.argv[1:] else assemble(Path.home()/".local/state/abbey-health")
+    sys.stdout.buffer.write(encode(report))

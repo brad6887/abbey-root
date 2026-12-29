@@ -1,0 +1,53 @@
+---
+# Unreferenced by fleet plays. Account and SSH policy must be prepared separately.
+- name: Validate receiver inputs
+  ansible.builtin.assert:
+    that:
+      - health_source is match('^[0-9.]+$')
+      - health_source | length <= 15
+      - health_keys | length in [1, 2]
+      - health_keys | select('match', '^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}\Z') | list | length == health_keys | length
+      - health_reader_group != 'root'
+
+- name: Protect receiver directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /opt/abbey-health
+    - /etc/abbey-health
+
+- name: Install receiver and pinned presentation validators
+  ansible.builtin.copy:
+    src: "{{ health_bundle }}/{{ item }}"
+    dest: "/opt/abbey-health/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - health_receive.py
+    - health_validate.mjs
+    - daily.ts
+    - snapshot.ts
+
+- name: Limit report writes to the receiver
+  ansible.builtin.file:
+    path: /var/lib/abbey-health
+    state: directory
+    owner: health-in
+    group: "{{ health_reader_group }}"
+    mode: '0750'
+
+- name: Pin restricted publisher keys outside writable account state
+  ansible.builtin.copy:
+    dest: /etc/abbey-health/allowed
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      {% for key in health_keys %}
+      restrict,from="{{ health_source }}",command="/usr/bin/python3 -IB /opt/abbey-health/health_receive.py" {{ key }}
+      {% endfor %}

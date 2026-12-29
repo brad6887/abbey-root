@@ -504,38 +504,94 @@ No preview file, browser feed or production adapter is needed. V2 remains
 simulation-only. It ages individual items from at and lacks the earlier
 intent expiry, so it cannot enforce the full live lifetime.
 
-### Proposed live delivery contract
+### Authenticated delivery rehearsal
 
-- Abbey Root assembles on Rocky under the protected evidence owner before
-  08:00 Central. Approve the cohort, per-system checks and a private mapping
-  from enrolled IDs to stable public aliases. Keep household names in a
-  reviewed Glass Onion allowlist. Never send inventory names, private IDs,
-  execution references or arbitrary text to the browser.
-- Commission a distinct live schema and authenticated source. Include a
-  monotonic publication revision, Central report day, creation and expiry,
-  cohort and check-definition versions, expected coverage and per-alias
-  typed checks with original at, value and expiry. For units use the earlier
-  of issued + four hours and at + four hours. Never renew at assembly.
-  Omit unverified values. Display stale evidence without a positive claim.
-- Missing checks remain unknown. A measured problem may warrant attention
-  even when coverage is incomplete. Require complete fresh coverage for
-  overall healthy. Approve a separate timed availability probe, service
-  and release checks, and backup job scope, success, age and integrity or
-  restore evidence. Compare only consecutive Central days with matching
-  membership, coverage and check semantics and valid evidence at each
-  cutoff. Keep at most two compatible summaries.
-- Prefer pinned Abbey-managed SSH from Rocky to a dedicated restricted
-  appliance account with a forced receiver, no shell, forwarding or PTY.
-  Provision keys and rotation separately. Validate size, schema, revision
-  and clocks before atomic installation. Give the local application
-  read-only access through a protected file or Unix socket. Serve only
-  sanitized same-origin data. Browser reads never trigger collection.
-- On rejection or failed transfer, surface unavailable delivery and expire
-  the last report locally at its deadline even if Rocky is unreachable.
-  Recheck per-item expiry on display. Reject replay and withdraw with a
-  newer authenticated tombstone. Roll back only through a newer revision
-  of still-valid evidence with original deadlines, otherwise disable the
-  feed. Test outage, rotation, withdrawal and rollback before activation.
+Production stays disabled. From Abbey Root on the development machine run
+`bash tests/health_delivery.sh` with the local contributor image, Node 24,
+contributor Python and the sibling dashboard dependencies and browsers.
+The rehearsal uses disposable accounts and keys in a network-disabled
+container. Its only SSH route is loopback. The application reads a temporary
+group-readable mount. All measurements are fictional, including the
+verified-handoff transport fixture. Never point the development server at
+private operational data.
+
+#### Publication contract
+
+The protected evidence owner runs `python3 -B -m scripts.health_daily` with
+stdout connected only to a private pipe. It reads retained evidence once
+per check. The separate publisher runs `python3 -IB /opt/abbey-health/health_publish.py`
+with that pipe on stdin. Restrict both ends to these identities. Never
+log the pipe. Use `--withdraw` on the assembler for an explicit all-missing
+publication that leaves the controller evidence intact.
+
+The compact ASCII JSON envelope allows exactly these fields.
+
+| Field | Rule |
+| --- | --- |
+| version | Integer 1 |
+| publisher | Fixed abbey-health marker bound to the restricted key |
+| revision | UTC epoch milliseconds equal to report.today.created, strictly increasing |
+| expires | At most the next Central midnight or assembly plus 24 hours, whichever is earlier |
+| report | Today-only schema 3, verified-handoff, cohort 1, definition 3 as specified below |
+
+Bound the body to 4096 bytes and envelope to 6144. Reject duplicate keys,
+noncanonical JSON, future or expired publications, assembly age of 60 seconds
+or more and current rows already expired at receipt. Require synchronized clocks.
+The receiver runs [the delivery validator](../../scripts/health_validate.mjs)
+with the same Glass Onion daily.ts and snapshot.ts used by the app. No separate
+list of allowed checks or aliases. SSH authenticates the publisher. Provenance
+depends on the trusted assembler and protected pipe. The receiver cannot repeat
+the original invocation verification. Execution IDs and verification times
+stay in private controller evidence. Each original measurement or diagnostic
+receipt and its issuance-based four-hour limit survive transport.
+
+[The receiver](../../scripts/health_receive.py) holds a nonblocking directory
+lock across validation and installation. One 12288-byte maximum installed
+object contains publication, receiver time (delivered) and per-check history.
+Reject older measurements or changes at equal measurement time, including a
+longer lifetime. Missing or stale rows retain a withdrawal marker. Require
+newer measurements to restore those claims. Sync a same-directory temporary
+file, atomically replace and sync the directory. Failure before replacement
+preserves the prior file. After a lost acknowledgement inspect the accepted
+revision before proceeding. Never restore an older file or reset history.
+The reader validates at delivery time and recomputes status at display time.
+Delivery, assembly and display never renew a check. Publication expiry withdraws
+claims even during an outage. Missing stays Unknown. No overall Healthy claim
+or daily comparison follows from this partial coverage.
+
+#### Commissioning prerequisites
+
+1. Review, commit and synchronize both sources separately. Verify Rocky's
+   evidence owner, report scope, clock and interpreter. Provision an isolated
+   health-out publisher without sudo or access to raw observations. Give it
+   only the Ed25519 private key (0600) under root-controlled /etc/abbey-health
+   and an independently confirmed Glass Onion host key in pinned. Use the
+   [fixed publisher](../../scripts/health_publish.py) with a five-second
+   input limit and ten-second SSH timeout. No agent, forwarding or retries.
+2. On the appliance prepare health-in with a dedicated reader group as primary
+   group and no writable startup files. Give only the local application group
+   read access. Install Node 24 at /usr/local/bin/node and system Python.
+   Restrict sshd for this account to the root-owned allowed file, public keys
+   only, no interactive shell, user environment, user RC, TTY or forwarding.
+   Test effective restrictions and recovery access before enabling the key.
+3. The [unattached role](../../ansible/roles/health_receiver/tasks/main.yml)
+   takes health_source (approved publisher IPv4), health_keys (one or two
+   bare Ed25519 public keys), health_reader_group and health_bundle (reviewed
+   receiver, validator and matching TypeScript modules). The forced command
+   accepts only abbey-health-v1. Before permitting access initialize
+   /var/lib/abbey-health/installed.json exactly once with the four bytes
+   null, receiver-owned 0640 under 0750. Missing state fails closed.
+   On loss disable ingress and reconcile the latest revision from trusted
+   records before recovery. Never initialize again as a rollback.
+4. Rotate by overlapping two restricted keys, validating the new credential,
+   removing the old key and confirming rejection. For compromise disable
+   access immediately, terminate active receiver sessions, withdraw the
+   local display and review history before reprovisioning. Verify changed
+   host keys independently before changing pins.
+5. Separately authorize one controlled verified report, a read-only production
+   route, expiry, outage and rollback acceptance. Disable the route on doubt.
+   Recover with a newer authorized assembly retaining original deadlines.
+   Plan recurring collection and publication only after separate approval.
 
 ## Seven-system daily report
 
@@ -597,8 +653,8 @@ data. A source label never authenticates a file. The v2 simulation is separate.
   measured on their respective days and fresh at the earlier cutoff and
   current read respectively. Comparisons describe failed units only.
   Suppress differences on incomplete or incompatible days. Never synthesize
-  a previous day. History retention and authenticated transport remain gated
-  by the [delivery prerequisites](#proposed-live-delivery-contract).
+  a previous day. History retention and production activation remain gated
+  by the [delivery prerequisites](#authenticated-delivery-rehearsal).
 
 ### Development review
 
