@@ -271,7 +271,7 @@ clock offsets, run binding and evidence age independently before live use.
 The [caller contract](../../scripts/health_evidence.py) and
 [consumer](../../scripts/health_consumer.py) are local Python interfaces.
 The [controller fixture](../../tests/test_health_controller.py) exercises
-the launch sequence without managed hosts. No operational launcher exists.
+the launch sequence without managed hosts. The [scoped launcher](../runbooks/health-observe.md) arrived in Phase 3F.
 
 ### Before each attempt
 
@@ -326,3 +326,98 @@ Unverified input yields an empty systems map. No host availability or
 other checks are inferred. Real inventory approval, controller launch
 ownership, trusted clocks, authenticated delivery and any live collection
 require separate commissioning.
+
+## Verified observation handoff (Phase 3H)
+
+The [operator](../../scripts/health_observe.py) supplies the completed Ansible
+child's exit status to the Phase 3D consumer. Default reads remain read-only.
+Only exit zero and a verified single-member result allow publication inside
+the same evidence lock, before the original expectation is discarded.
+The trusted controller account owns the evidence. The callback cannot
+authorize a report by writing a successful result alone.
+
+### Private schema 1
+
+The [handoff](../../scripts/health_verified.py) is one compact JSON object in
+`~/.local/state/abbey-health/verified.json`. These are the only fields.
+
+| Field | Required value |
+| --- | --- |
+| schema | Integer 1 |
+| run | Canonical lowercase UUID4 of the independent attempt |
+| system | Enrolled opaque ID, h followed by four ASCII digits |
+| check | failed-units |
+| issued | Original independent expectation time |
+| at | Original target command completion time |
+| verified | Controller time immediately after successful verification |
+| value | Integer failed-unit count, 0 through 9999 |
+| complete | Boolean true for this single system and check only |
+
+Times are positive integer Unix milliseconds below 2^53. Require
+issued ≤ at ≤ verified ≤ read time. Both issued and at expire at age
+four hours, including the boundary. Retain both clocks for downstream
+expiry. Generation, verification and display never extend either lifetime.
+
+The launcher holds the observe guard, withdraws the old handoff before
+collection preflight, then follows the normal intent and callback protocol.
+Dry preflight, rejected selection and guard contention do not start attempts.
+Publication uses a private synced temporary file and atomic replacement.
+Failure before replacement leaves no committed observation for the attempt.
+A successful replacement is the commit point, independent of terminal output.
+No automatic retry. Raw producer artifacts may outlive a failed attempt.
+
+Assemblers must use `health_verified.current(directory)` under the same
+trusted account. It takes the guard and evidence lock in launch order,
+requires 0700 directories and single-link 0600 regular files, refuses
+symlinks and duplicate keys, and limits each read to 16 KiB. It checks
+the exact schema, claimed intent identity, original issue time and frozen
+scope against the private mapping. It never recreates the caller handle
+or converts callback files. Only verified returns an observation. Missing,
+invalid, busy and stale withhold values. Never fall back to a cached success.
+This assumes trusted parent directories, local storage and cooperating
+writers. A hostile owner or wholesale rollback of private state is outside
+this trust boundary. A copied file has no independent authenticity.
+
+### Development compatibility
+
+The [contract test](../../tests/test_health_verified.py) projects a fictional
+verified result through normalize and Glass Onion's parseSnapshot and
+summarize in memory. Only the fixture maps to the fictional library alias.
+Run the health suite with ansible-core, Node 24, ABBEY_SYNTHETIC_CONTROLLER=1
+and GLASS_ONION_SNAPSHOT set to the sibling app/src/health/snapshot.ts.
+No preview file, browser feed or production adapter is needed. V2 remains
+simulation-only. It ages individual items from at and lacks the earlier
+intent expiry, so it cannot enforce the full live lifetime.
+
+### Proposed live delivery contract
+
+- Abbey Root assembles on Rocky under the protected evidence owner before
+  08:00 Central. Approve the cohort, per-system checks and a private mapping
+  from enrolled IDs to stable public aliases. Keep household names in a
+  reviewed Glass Onion allowlist. Never send inventory names, private IDs,
+  execution references or arbitrary text to the browser.
+- Commission a distinct live schema and authenticated source. Include a
+  monotonic publication revision, Central report day, creation and expiry,
+  cohort and check-definition versions, expected coverage and per-alias
+  typed checks with original at, value and expiry. For units use the earlier
+  of issued + four hours and at + four hours. Never renew at assembly.
+  Omit unverified values. Display stale evidence without a positive claim.
+- Missing checks remain unknown. A measured problem may warrant attention
+  even when coverage is incomplete. Require complete fresh coverage for
+  overall healthy. Approve a separate timed availability probe, service
+  and release checks, and backup job scope, success, age and integrity or
+  restore evidence. Compare only consecutive Central days with matching
+  membership, coverage and check semantics and valid evidence at each
+  cutoff. Keep at most two compatible summaries.
+- Prefer pinned Abbey-managed SSH from Rocky to a dedicated restricted
+  appliance account with a forced receiver, no shell, forwarding or PTY.
+  Provision keys and rotation separately. Validate size, schema, revision
+  and clocks before atomic installation. Give the local application
+  read-only access through a protected file or Unix socket. Serve only
+  sanitized same-origin data. Browser reads never trigger collection.
+- On rejection or failed transfer, surface unavailable delivery and expire
+  the last report locally at its deadline even if Rocky is unreachable.
+  Recheck per-item expiry on display. Reject replay and withdraw with a
+  newer authenticated tombstone. Roll back only through a newer revision
+  of still-valid evidence with original deadlines, otherwise disable the
+  feed. Test outage, rotation, withdrawal and rollback before activation.

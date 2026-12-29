@@ -2,9 +2,9 @@
 
 Use the Abbey Root toolkit on the approved Rocky controller. This command
 performs one read-only failed-unit observation. It does not schedule checks,
-publish household data or authorize a live trial. Phase 3F validation uses
-fictional inputs only. The earlier Phase 3E operator trial used a manual
-launcher.
+publish household data or authorize a live trial. Phase 3F validation used
+fictional inputs only. Phase 3G completed one separately authorized trial.
+The earlier Phase 3E operator trial used a manual launcher.
 
 ## Local preflight
 
@@ -66,6 +66,16 @@ count says nothing about unrelated services or overall host health.
 | 1 | Scope, configuration, lock, collection, publication or verification failure. Never infer zero. |
 | 2 | Invalid command syntax, unsupported check or missing or repeated required options. |
 | 130 | Operator interruption or a subprocess exceeding its 60-second limit. |
+
+## Verified handoff
+
+A real attempt withdraws the prior verified.json after selection and guard
+acquisition, before its internal preflight. Standalone preflight leaves it
+untouched. Exit zero for a live observation requires a successful private
+handoff. Treat failed or interrupted attempts as unverified. Never promote
+a prior count, copy callback data into the handoff or reconstruct a token.
+Use the [protected reader and expiry rules](../architecture/HEALTH_SNAPSHOT.md#verified-observation-handoff-phase-3h)
+for later assembly. The file stays on the controller.
 
 ## Evidence and recovery
 

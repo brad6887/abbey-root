@@ -2,6 +2,7 @@
 from scripts.health_evidence import Expectation, FRESH_MS, locked, now_ms, read_private
 from scripts.health_snapshot import normalize, require
 from scripts.health_units import SOURCE
+from scripts.health_verified import preserve
 
 
 def timestamp(value):
@@ -61,8 +62,8 @@ def validate_report(report, token, start, now):
     return {"status": "verified", "records": rows}
 
 
-def consume(directory, token):
-    """After the attempt ends. Never bootstrap a token from producer files."""
+def consume(directory, token, *, execution_rc=None):
+    """Read-only by default. Only the launcher supplies its actual child exit status."""
     if not isinstance(token, Expectation):
         return {"status": "missing"}
     try:
@@ -92,7 +93,16 @@ def consume(directory, token):
             require(intent == read_private(directory, "intent.json"))
             if type(report) is dict and report.get("run") != token.run:
                 return {"status": "interrupted"}
-            return validate_report(report, token, start, now)
+            result = validate_report(report, token, start, now)
+            if result["status"] == "verified" and execution_rc is not None:
+                if type(execution_rc) is not int or execution_rc != 0:
+                    return {"status": "execution_failed"}
+                verified = now_ms()
+                require(verified >= now)
+                if verified - token.issued >= FRESH_MS:
+                    return {"status": "stale"}
+                preserve(directory, token, result, intent, verified)
+            return result
     except FileNotFoundError:
         return {"status": "interrupted"}
     except BlockingIOError:

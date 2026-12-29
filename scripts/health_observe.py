@@ -14,6 +14,7 @@ import tempfile
 import yaml
 
 from scripts.health_consumer import consume
+from scripts.health_verified import withdraw
 from scripts.health_evidence import check_directory, locked, prepare, publish, read_private
 from scripts.health_units import COMMAND, convert
 
@@ -167,7 +168,8 @@ def summary(result, rc):
                 "absent": "Incomplete inventory coverage", "missing": "No new evidence",
                 "busy": "Evidence busy", "clock_uncertain": "Clock uncertain",
                 "stale": "Evidence expired", "interrupted": "Interrupted or unpublished",
-                "superseded": "Execution identity superseded", "verified": "Ansible execution failed"}
+                "superseded": "Execution identity superseded", "execution_failed": "Ansible execution failed",
+                "verified": "Ansible execution failed"}
     print("Execution: Unverified\nResult: " + messages.get(status, "Evidence verification failed"))
     return 1
 
@@ -195,6 +197,8 @@ def observe(host, dry):
         check_directory(path)
     print(f"Abbey Health Observation\nHost: {host}\nCheck: failed-units", flush=True)
     with locked(guard), tempfile.TemporaryDirectory(dir=guard) as tmp:
+        if not dry:
+            withdraw(state)
         before = PLAY.read_bytes()
         cmd, env = preflight(Path(tmp), host, connection)
         ensure(before == PLAY.read_bytes(), "Playbook changed during preflight")
@@ -208,7 +212,7 @@ def observe(host, dry):
         rc, _, _ = invoke(cmd, env, Path(tmp))
         if rc < 0:
             raise KeyboardInterrupt
-        return summary(consume(state, token), rc)
+        return summary(consume(state, token, execution_rc=rc), rc)
 
 
 def main():

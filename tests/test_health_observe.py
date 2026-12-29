@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import yaml
 
-from scripts import health_observe as op
+from scripts import health_observe as op, health_verified
 
 HOST = "fixture-one"
 ARGS = ["observe", "--host", HOST, "--check", "failed-units"]
@@ -32,7 +32,7 @@ def synthetic(self, *args, **kwargs):
         return dict(unreachable=True, msg='PRIVATE_LOG')
     if state == 'skip':
         return dict(skipped=True, msg='PRIVATE_LOG')
-    lines=['fiction.service loaded failed failed PRIVATE_LOG'] if state == 'problem' else []
+    lines=[f'fiction{i}.service loaded failed failed PRIVATE_LOG' for i in range(3)] if state == 'problem' else []
     return dict(cmd=['systemctl','--failed','--no-legend','--plain'], changed=False,
                 rc=1 if state == 'error' else 0, end=str(datetime.now(timezone.utc).replace(tzinfo=None)),
                 stderr='', stdout='\\n'.join(lines), stdout_lines=lines)
@@ -58,7 +58,7 @@ class Operator(unittest.TestCase):
         for name in ("tools/bin/abbey", "tools/bin/abbey-health", "tools/lib/project.sh",
                      "ansible/playbooks/lab-check.yml", "scripts/health_callbacks/abbey_units.py",
                      "scripts/health_observe.py", "scripts/health_evidence.py", "scripts/health_consumer.py",
-                     "scripts/health_units.py", "scripts/health_snapshot.py"):
+                     "scripts/health_verified.py", "scripts/health_units.py", "scripts/health_snapshot.py"):
             (self.base/name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(op.ROOT/name, self.base/name)
         stack.enter_context(patch.multiple(op, ROOT=self.base, PLAY=self.base/"ansible/playbooks/lab-check.yml",
@@ -126,6 +126,17 @@ class Operator(unittest.TestCase):
             self.assertEqual(self.run_main()[0], 130)
         self.assertFalse((self.state/"units.json").exists())
 
+    def test_failed_preflight_withdraws_only_for_real_attempt(self):
+        self.state.mkdir(mode=0o700, parents=True)
+        previous = self.state / health_verified.FILE
+        op.publish(self.state, {}, health_verified.FILE)
+        with patch.object(op.socket, "gethostname", return_value=op.CONTROLLER), \
+                patch.object(op, "preflight", side_effect=op.Rejected("rejected")):
+            for dry in (True, False):
+                with self.assertRaises(op.Rejected), contextlib.redirect_stdout(io.StringIO()):
+                    op.observe(HOST, dry)
+                self.assertEqual(previous.exists(), dry)
+
     def test_protected_scope_and_publication_failure(self):
         self.state.mkdir(mode=0o700, parents=True)
         with patch.object(op, "preflight", return_value=([], {})), \
@@ -182,6 +193,12 @@ class Operator(unittest.TestCase):
                 code, output = self.run_main()
                 self.assertEqual(code, expected, (outcome, output))
                 self.assertIn(reason, output)
+                handoff = health_verified.current(self.state)
+                if expected:
+                    self.assertEqual(handoff, {"status": "missing"})
+                else:
+                    self.assertEqual(handoff["observation"]["value"], 3 if outcome == "problem" else 0)
+                    self.assertNotIn("PRIVATE_LOG", json.dumps(handoff))
         report = (self.state/"units.json").read_text()
         self.assertNotIn(HOST, report)
         self.assertNotIn("PRIVATE_LOG", report)
