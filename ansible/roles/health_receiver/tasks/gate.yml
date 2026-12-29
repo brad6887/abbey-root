@@ -1,0 +1,51 @@
+---
+# Invoke separately after receipt and supervised acceptance of the private projection.
+- name: Check the dedicated portal configuration has the optional include
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/grep
+      - -Fxq
+      - "        include /opt/glass-onion/abbey-health.enable[d];"
+      - /opt/glass-onion/nginx.conf
+  changed_when: false
+  check_mode: false
+
+- name: Apply the portal gate
+  block:
+    - name: Advertise and expose only the approved health route
+      ansible.builtin.copy:
+        src: abbey-health.enabled
+        dest: /opt/glass-onion/abbey-health.enabled
+        owner: root
+        group: root
+        mode: '0644'
+      when: health_reader_enabled | default(false) | bool
+      register: health_open
+
+    - name: Withdraw the route and its advertisement together
+      ansible.builtin.file:
+        path: /opt/glass-onion/abbey-health.enabled
+        state: absent
+      when: not health_reader_enabled | default(false) | bool
+      register: health_closed
+
+    - name: Validate before reloading the existing loopback portal
+      ansible.builtin.command: runuser -u www-data -- /usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.conf
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Reload the existing portal without restarting it
+      ansible.builtin.command: systemctl reload glass-onion.service
+      when: health_open.changed or health_closed.changed
+  rescue:
+    - name: Fail closed on invalid activation
+      ansible.builtin.file:
+        path: /opt/glass-onion/abbey-health.enabled
+        state: absent
+
+    - name: Revalidate and reload the disabled portal
+      ansible.builtin.command: systemctl reload glass-onion.service
+
+    - name: Require operator review
+      ansible.builtin.fail:
+        msg: Health activation failed. Confirm the disabled route and check portal status.

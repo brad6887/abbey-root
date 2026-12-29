@@ -30,19 +30,58 @@ def send(raw, accepted=False, command=publisher.COMMAND):
         assert proc.returncode != 0 and installed.read_bytes() == before
 
 
+def stage(name):
+    ipc = Path("/ipc")
+    if not ipc.is_dir():
+        return
+    (ipc/name).touch()
+    for _ in range(400):
+        if (ipc/(name+".done")).exists():
+            return
+        time.sleep(.1)
+    raise TimeoutError(name)
+
+
+def start_reader(gid):
+    import socket
+    listener = socket.socket(socket.AF_UNIX)
+    assert listener.fileno() == 3
+    listener.bind("/ipc/report.sock")
+    listener.listen(8)
+    os.chown("/ipc/report.sock", int(sys.argv[2]), gid)
+    os.chmod("/ipc/report.sock", 0o600)
+    process = subprocess.Popen(["/usr/bin/node", "health_reader.mjs"], user=31003, group=gid,
+                               extra_groups=[], pass_fds=(3,), env={"RECEIVER_UID": "31001"})
+    listener.close()
+    return process
+
+
+def assemble_now(envelope):
+    # A new fictional publication keeps every original row and operational deadline.
+    revision = time.time_ns()//1000000
+    envelope["revision"] = revision
+    envelope["report"]["today"]["created"] = revision
+    return envelope
+
+
 def exercise(first, fresh, withdrawn):
+    deadline = first["expires"]
+    assemble_now(first)
+    if Path("/ipc").is_dir():
+        first["expires"] = min(first["expires"], time.time_ns()//1000000+45000)
     # Exercise the exact shared schema before transport and independently on receipt.
-    run("/usr/local/bin/node", "health_validate.mjs", input=wire(["null",wire(first).decode()]),
+    run("/usr/bin/node", "health_validate.mjs", input=wire(["null",wire(first).decode()]),
         stdout=subprocess.DEVNULL)
     send(wire(first), True)
     print("Restricted publisher, SSH and first atomic install passed", flush=True)
+    stage("accepted")
     send(wire(first))
     conflict = copy.deepcopy(first)
     conflict["report"]["today"]["systems"]["dev"]["value"] = 3
     send(wire(conflict))
     newer = copy.deepcopy(first)
-    newer["revision"] += 1000
-    newer["report"]["today"]["created"] = newer["revision"]
+    newer["expires"] = deadline
+    assemble_now(newer)
     valid = wire(newer)
     send(valid, command="other")
     send(valid[:-9])
@@ -73,29 +112,39 @@ def exercise(first, fresh, withdrawn):
         finally:
             file.write_bytes(original)
     print("Wrong key, pin, revocation, command, replay, conflict, malformed and stale input rejected", flush=True)
-    send(valid, True)
+    stage("rejected")
+    if Path("/ipc").is_dir():
+        saved = installed.with_suffix(".saved")
+        installed.rename(saved)
+        stage("missing")
+        installed.write_bytes(b"{}")
+        os.chown(installed, 31001, int(sys.argv[1]))
+        installed.chmod(0o640)
+        stage("invalid")
+        saved.replace(installed)
+    send(wire(assemble_now(newer)), True)
     send(wire(first))
     # A short publication lifetime exercises withdrawal without changing any machine clock.
-    newer["revision"] += 1
-    newer["report"]["today"]["created"] = newer["revision"]
+    assemble_now(newer)
     newer["expires"] = time.time_ns()//1000000+2000
     send(wire(newer), True)
     time.sleep(2.1)
-    run("/usr/local/bin/node", "--input-type=module", "-e", """
-      import {installed,summarizeDaily} from './daily.ts'
+    stage("expired")
+    run("/usr/bin/node", "--input-type=module", "-e", """
+      import {installed,summarizeDaily} from './daily.mjs'
       import {readFileSync} from 'node:fs'
       const data=installed(JSON.parse(readFileSync('/var/lib/abbey-health/installed.json')),Date.now())
       if(summarizeDaily(data,Date.now()).status!=='Stale')process.exit(1)
     """)
     restored = copy.deepcopy(first)
-    restored["revision"] += 3000
-    restored["report"]["today"]["created"] = restored["revision"]
+    restored["expires"] = deadline
     # Explicit withdrawal uses an all-missing assembly with a higher revision.
-    send(wire(withdrawn), True)
-    restored["revision"] += 1
-    restored["report"]["today"]["created"] = restored["revision"]
+    send(wire(assemble_now(withdrawn)), True)
+    stage("withdrawn")
+    assemble_now(restored)
     send(wire(restored))
-    send(wire(fresh), True)
+    send(wire(assemble_now(fresh)), True)
+    stage("restored")
     print("Replacement, expiration, withdrawal and recovery passed", flush=True)
 
 
@@ -151,11 +200,15 @@ LoginGraceTime 5
 LogLevel ERROR
 """)
     run("/usr/sbin/sshd", "-t", "-f", config)
+    reader = start_reader(gid) if Path("/ipc").is_dir() else None
     server = subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", config])
     try:
         time.sleep(.3)
         exercise(*json.load(sys.stdin))
     finally:
+        if reader:
+            reader.terminate()
+            reader.wait(timeout=5)
         server.terminate()
         server.wait(timeout=5)
     candidate = json.loads(installed.read_bytes())["publication"]

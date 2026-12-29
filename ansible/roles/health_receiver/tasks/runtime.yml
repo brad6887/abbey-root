@@ -1,0 +1,15 @@
+---
+# Explicit commissioning only. Accept a reviewed Ubuntu package version, never a URL.
+- name: Require a pinned Node 22 distribution release
+  ansible.builtin.assert:
+    that:
+      - health_node_version is match('^22[.][0-9]+[.][0-9]+[+~.a-z0-9-]+$')
+
+- name: Install only the reviewed runtime and required dependencies
+  ansible.builtin.apt:
+    name: "nodejs={{ health_node_version }}"
+    state: present
+    install_recommends: false
+    allow_unauthenticated: false
+    allow_downgrade: false
+    fail_on_autoremove: true

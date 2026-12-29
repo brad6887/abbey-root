@@ -43,7 +43,7 @@ def install(directory, raw):
         old = previous(directory)
         # Keep both documents separate. No interpolation into code or shell.
         pair = json.dumps([old.decode("ascii"), raw.decode("ascii")]).encode()
-        result = subprocess.run(["/usr/local/bin/node", VALIDATOR], input=pair, capture_output=True,
+        result = subprocess.run(["/usr/bin/node", VALIDATOR], input=pair, capture_output=True,
                                 timeout=3, check=True, env={"PATH": "/usr/bin:/bin"})
         require(0 < len(result.stdout) <= MAX_STATE)
         with tempfile.NamedTemporaryFile(dir=directory, delete=False) as tmp:

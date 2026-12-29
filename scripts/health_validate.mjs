@@ -1,7 +1,7 @@
 // Runs as the unprivileged receiver with the pinned Glass Onion parser.
 import {readFileSync} from 'node:fs'
-import {installed,publication} from './daily.ts'
-import {check} from './snapshot.ts'
+import {installed,publication} from './daily.mjs'
+import {check} from './snapshot.mjs'
 
 function decode(text){
   const value=JSON.parse(text)

@@ -1,0 +1,44 @@
+---
+# Stage a private socket only. The portal gate remains absent by default.
+- name: Resolve the installed receiver identity
+  ansible.builtin.getent:
+    database: passwd
+    key: health-in
+
+- name: Verify the dedicated read group
+  ansible.builtin.getent:
+    database: group
+    key: health-read
+
+- name: Require an unprivileged receiver with the approved primary group
+  ansible.builtin.assert:
+    that:
+      - getent_passwd['health-in'][1] | int > 0
+      - getent_passwd['health-in'][2] == getent_group['health-read'][1]
+      - getent_group['health-read'][1] | int > 0
+
+- name: Pin receiver ownership for the sandboxed reader
+  ansible.builtin.copy:
+    dest: /etc/abbey-health/reader
+    content: "RECEIVER_UID={{ getent_passwd['health-in'][1] }}\n"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Stage the reader units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - abbey-health.service
+    - abbey-health.socket
+
+- name: Listen on the private socket for supervised commissioning
+  ansible.builtin.systemd_service:
+    name: abbey-health.socket
+    daemon_reload: true
+    enabled: true
+    state: started

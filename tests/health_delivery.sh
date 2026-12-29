@@ -7,19 +7,25 @@ app=$(realpath ../glass-onion/app)
 slot=$base/.local/state/abbey-installed
 mkdir -p "$slot" "$base/code"
 cleanup(){
+  if [[ -f $base/nginx.pid ]]; then kill -QUIT "$(cat "$base/nginx.pid")"; fi
+  if [[ -n ${browser_pid:-} ]]; then kill "$browser_pid" 2>/dev/null || true; fi
   docker run --pull never --rm --network none -v "$slot:/slot" --entrypoint sh "$image" \
     -c 'chown "$1:$2" /slot' sh "$(id -u)" "$(id -g)"
   rm -rf -- "$base"
 }
 trap cleanup EXIT
-cp scripts/{health_publish.py,health_receive.py,health_validate.mjs} tests/health_delivery_lab.py "$base/code/"
+cp scripts/{health_publish.py,health_receive.py,health_reader.mjs,health_validate.mjs} tests/health_delivery_lab.py "$base/code/"
 cp -R ansible/roles/health_receiver "$base/code/"
-cp "$app"/src/health/{daily,snapshot}.ts "$base/code/"
+node scripts/health_contract.mjs "$app/src/health" "$base/code"
 export PYTHONPATH="$PWD"
+runtime=(-v "$(command -v node):/usr/bin/node:ro")
+if [[ -n ${HEALTH_RUNTIME_ROOT:-} ]]; then
+  source tests/health_production.sh
+fi
 python3 -B - <<'PY' | docker run --pull never --rm -i --network none --add-host glass-onion:127.0.0.1 \
   -v "$slot:/var/lib/abbey-health" -v "$base/code:/fixture:ro" \
-  -v "$(command -v node):/usr/local/bin/node:ro" --entrypoint /usr/bin/python3 "$image" \
-  -B /fixture/health_delivery_lab.py "$(id -g)"
+  "${runtime[@]}" --entrypoint /usr/bin/python3 "$image" \
+  -B /fixture/health_delivery_lab.py "$(id -g)" "$(id -u)"
 import sys,time
 sys.path.insert(0,"tests")
 from health_daily_preview import example
@@ -33,6 +39,11 @@ withdraw=withdrawal(fixture["today"]["created"]+3000)
 sys.stdout.buffer.write(b"["+encode(fixture)+b","+encode(fresh)+b","+encode(withdraw)+b"]")
 PY
 
+if [[ -n ${browser_pid:-} ]]; then
+  wait "$browser_pid"
+  unset browser_pid
+  exit 0
+fi
 export HOME=$base
 python3 -B scripts/health_snapshot.py --example recovered
 cd "$app"

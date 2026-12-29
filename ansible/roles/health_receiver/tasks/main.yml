@@ -30,8 +30,20 @@
   loop:
     - health_receive.py
     - health_validate.mjs
-    - daily.ts
-    - snapshot.ts
+    - health_reader.mjs
+    - daily.mjs
+    - snapshot.mjs
+
+- name: Verify the managed runtime imports the release parser
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/node
+      - --input-type=module
+      - -e
+      - "import {installed,publication} from './daily.mjs'; if (![22,24].includes(Number(process.versions.node.split('.')[0])) || !installed || !publication) process.exit(1)"
+    chdir: /opt/abbey-health
+  changed_when: false
+  when: not ansible_check_mode
 
 - name: Limit report writes to the receiver
   ansible.builtin.file:

@@ -1,0 +1,23 @@
+[Unit]
+Description=Read-only Abbey Health projection
+PartOf=abbey-health.socket
+
+[Service]
+DynamicUser=yes
+SupplementaryGroups=health-read
+EnvironmentFile=/etc/abbey-health/reader
+ExecStart=/usr/bin/node /opt/abbey-health/health_reader.mjs
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=/etc/abbey-health
+CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=24
+LimitCORE=0
+StandardOutput=null
+StandardError=null

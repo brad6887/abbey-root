@@ -85,7 +85,7 @@ and 24-hour backup and release freshness limits against actual cadence.
 4. Separately approve a live schema and provenance, authenticated publication,
    restricted consumer identity, read-only delivery, expiry and rollback.
    Exercise interruption, clock skew, source failure and recovery offline.
-   The preview accepts simulation only. No production endpoint exists.
+   The v2 preview accepts simulation only. Production accepts only the installed schema 3 projection.
 
 ## Offline failed-unit evidence (Phase 3A)
 
@@ -570,14 +570,14 @@ or daily comparison follows from this partial coverage.
    input limit and ten-second SSH timeout. No agent, forwarding or retries.
 2. On the appliance prepare health-in with a dedicated reader group as primary
    group and no writable startup files. Give only the local application group
-   read access. Install Node 24 at /usr/local/bin/node and system Python.
+   read access. Use the Ubuntu Node runtime and system Python as described below.
    Restrict sshd for this account to the root-owned allowed file, public keys
    only, no interactive shell, user environment, user RC, TTY or forwarding.
    Test effective restrictions and recovery access before enabling the key.
 3. The [unattached role](../../ansible/roles/health_receiver/tasks/main.yml)
    takes health_source (approved publisher IPv4), health_keys (one or two
    bare Ed25519 public keys), health_reader_group and health_bundle (reviewed
-   receiver, validator and matching TypeScript modules). The forced command
+   receiver, reader, validator and matching compiled modules). The forced command
    accepts only abbey-health-v1. Before permitting access initialize
    /var/lib/abbey-health/installed.json exactly once with the four bytes
    null, receiver-owned 0640 under 0750. Missing state fails closed.
@@ -592,6 +592,74 @@ or daily comparison follows from this partial coverage.
    route, expiry, outage and rollback acceptance. Disable the route on doubt.
    Recover with a newer authorized assembly retaining original deadlines.
    Plan recurring collection and publication only after separate approval.
+
+### Production reader and activation
+
+The production route defaults off. The only operator gate is the root-owned
+`/opt/glass-onion/abbey-health.enabled` include. The portal listens on its
+existing loopback port. Without the file the ordinary /api fallback returns
+404. With it nginx advertises X-Abbey-Health installed on release metadata
+and matches only a marked same-origin GET to /api/abbey-health, without
+arguments, body, forwarded credentials or caching. Calendar, commutes and
+NWS retain their existing locations. The reader receives only /summary on
+a private systemd socket owned by the nginx worker account.
+
+The sandboxed reader has a dynamic identity with supplementary health-read
+membership. It checks the pinned receiver UID, directory and single-link
+regular file modes before reading the fixed installation. It reuses the
+publication parser, drops expired values and projects at most 4096 bytes
+containing schema, installed source, today and publication expiry.
+Unavailable or invalid state returns an empty 503. Neither the revision
+ledger nor controller records are served. No request initiates collection.
+
+#### Preparing the runtime
+
+Build on Ubuntu Dev using the pinned application source and Node 24.
+Use an empty staging directory and run
+`node scripts/health_contract.mjs ../glass-onion/app/src/health "$bundle"`.
+Include the resulting daily.mjs and snapshot.mjs with health_receive.py,
+health_reader.mjs and health_validate.mjs. Record and verify the bundle
+digests alongside the application release. Do not edit generated modules.
+Ubuntu's Node package lacks native TypeScript support. The build strips
+types and rewrites only the module extension. Node 24 is a build dependency.
+
+On the approved amd64 Ubuntu 26.04 appliance, use the health_receiver
+role's explicit runtime task with health_node_version pinned to a reviewed
+signed archive candidate. The rehearsal exercised 22.22.1+dfsg+~cs22.19.15-1ubuntu1
+at /usr/bin/node. Inspect apt simulation and dependencies before any
+commissioning. Keep the previous signed packages and dependency versions
+available. Rehearse updates with the same contract, recheck the runtime
+import and exercise a private read before activation. On a regression,
+close the gate, stop the reader socket and block receipt before restoring
+the last validated package set and matching bundle under separate review.
+Do not downgrade shared dependencies or reset installed history.
+
+#### Supervised activation and rollback
+
+Use the [portal release procedure](../runbooks/glass-onion.md) with an
+approved artifact and the optional include in the base nginx configuration.
+Keep the gate absent while provisioning. Use health-in with primary group
+health-read. After explicit initialization and an accepted publication,
+run the reader tasks separately and verify the private projection. Only
+then invoke health_receiver tasks_from gate with health_reader_enabled true.
+The gate checks nginx syntax and reloads the running portal. Reload the
+dashboard or toggle its Health setting to rediscover the source.
+Confirm a no-store seven-card response and unrelated integrations.
+
+For withdrawal set health_reader_enabled false and invoke the same gate.
+Confirm 404, no advertisement and no current claims after refresh. Stop
+the private socket when retiring the reader. Application rollback alone
+does not close nginx. Preserve the protected receiver history and use
+the existing release rollback contract. Treat failed reloads as unresolved
+until the actual served route has been checked.
+
+For offline production acceptance set HEALTH_RUNTIME_ROOT to a disposable
+directory with the reviewed Ubuntu amd64 nodejs, nginx, nginx-common and
+dependencies extracted from authenticated packages. Run
+`bash tests/health_delivery.sh` with the development prerequisites above.
+The harness relocates paths and loopback port, supplies the socket as fd 3
+and runs the receiver in an isolated container. It does not install host
+units. Without the variable the same command exercises the development path.
 
 ## Seven-system daily report
 

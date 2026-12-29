@@ -1,0 +1,11 @@
+[Unit]
+Description=Private Abbey Health presentation socket
+
+[Socket]
+ListenStream=/run/abbey-health.sock
+SocketUser=www-data
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
