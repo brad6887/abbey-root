@@ -178,7 +178,7 @@ ANSIBLE_CALLBACK_PLUGINS and abbey_units in ANSIBLE_CALLBACKS_ENABLED.
 Also supply the independent run identifier described below. Keep these process-local. Do not enable globally. Validate the checkout
 and plugin search path before any operational use.
 
-At playbook start the callback recognizes only this checkout's lab-check.yml
+In the original single-directory workflow the callback recognizes only this checkout’s lab-check.yml
 and reads the expected mapping once, before gathering facts. The invoking
 account must supply a trusted private home and 0700 directory
 `~/.local/state/abbey-health`. Its expected.json is a single-link regular
@@ -284,7 +284,7 @@ the launch sequence without managed hosts. The [scoped launcher](../runbooks/hea
    validated expected mapping, including target zones. The digest detects scope
    drift and is never exported to the household. No UUID supplied by a producer
    or discovered on disk may substitute for this handle.
-3. Pass only its run string via ABBEY_HEALTH_RUN in the opt-in callback
+3. Pass its run string via ABBEY_HEALTH_RUN in the opt-in callback
    process environment. The callback verifies the pending intent and mapping,
    claims it once, then publishes the collecting marker. A missing handle on
    consumer restart requires a new attempt. Do not recover intent from disk.
@@ -293,7 +293,7 @@ the launch sequence without managed hosts. The [scoped launcher](../runbooks/hea
 
 Preparing, claiming, final publication and reading take short nonblocking
 exclusive advisory locks on the same private Linux directory. Collection
-itself holds no lock. A newer preparation supersedes earlier attempts.
+itself releases this short lock. The scoped launcher retains its guards. A newer preparation supersedes earlier attempts.
 Before replacing units.json a callback must still own the claimed intent
 and marker. A late writer fails closed. Contention never licenses reuse.
 Use a single trusted account on local storage with stable parent directories.
@@ -339,7 +339,8 @@ authorize a report by writing a successful result alone.
 ### Private schema 1
 
 The [handoff](../../scripts/health_verified.py) is one compact JSON object in
-`~/.local/state/abbey-health/verified.json`. These are the only fields.
+`verified.json` under the [selected key](#multi-system-verified-retention).
+These are the only fields.
 
 | Field | Required value |
 | --- | --- |
@@ -366,7 +367,7 @@ Failure before replacement leaves no committed observation for the attempt.
 A successful replacement is the commit point, independent of terminal output.
 No automatic retry. Raw producer artifacts may outlive a failed attempt.
 
-Assemblers must use `health_verified.current(directory)` under the same
+Each key is read through `health_verified.current(directory)` under the same
 trusted account. It takes the guard and evidence lock in launch order,
 requires 0700 directories and single-link 0600 regular files, refuses
 symlinks and duplicate keys, and limits each read to 16 KiB. It checks
@@ -377,6 +378,47 @@ invalid, busy and stale withhold values. Never fall back to a cached success.
 This assumes trusted parent directories, local storage and cooperating
 writers. A hostile owner or wholesale rollback of private state is outside
 this trust boundary. A copied file has no independent authenticity.
+
+### Multi-system verified retention
+
+The controller root is `~/.local/state/abbey-health`. Each approved pair
+has one directory named `v1-<system>-<check>`, for example
+`v1-h0001-failed-units`. The path version and record schema are independent.
+Only failed-units is accepted. The [storage helpers](../../scripts/health_evidence.py)
+derive paths from validated opaque IDs and the fixed check. Report membership
+cannot authorize a launch.
+
+- The operator locks the root to serialize launches, then locks the selected
+  directory’s observe guard. Readers take that guard and the short evidence
+  lock for each key independently. A busy key withholds its own value.
+  The assembled report is a set of individually timed reads.
+- Each directory owns intent.json, run.json, units.json and verified.json.
+  The launcher passes the opaque ID to the callback via ABBEY_HEALTH_SYSTEM.
+  Selection, preparation, callback claim, promotion and later reads use the
+  same single enrollment entry from [health.yml](../../config/health.yml).
+  Reject duplicate aliases and IDs. Recompute the private mapping digest
+  in memory, including the alias and zone. Never store the alias in the
+  keyed evidence. A changed binding invalidates the earlier claim.
+- Under the key lock, withdrawal removes the old intent before the old
+  verified file. Even an interruption between those operations prevents
+  reuse. Only the existing consumer with the original in-memory expectation
+  and successful child exit can promote a replacement. Other keys remain
+  untouched. Empty, partial and interrupted attempts cannot supply a count.
+- `health_verified.retained(root, systems)` visits explicitly selected
+  enrollment IDs, never directory listings. It delegates every decision to
+  the existing protected reader. Stale results expose only the system ID
+  and original measurement time. Recheck expiry at assembly and display.
+  No history is maintained.
+
+**Legacy policy.** Leave the original root-level expected, intent, marker,
+result and verified files in place for diagnosis. The assembler never imports
+or falls back to them. The original single-directory reader also withholds
+the old count once the matching keyed directory exists. Do not copy records
+between layouts or reconstruct an execution expectation. A separately
+authorized successful observation is required to populate each new key.
+
+The [retention tests](../../tests/test_health_retention.py) exercise one
+fictional store across replacement, failure, interruption, expiry and recovery.
 
 ### Development compatibility
 
@@ -428,8 +470,8 @@ intent expiry, so it cannot enforce the full live lifetime.
 inventory aliases to stable opaque IDs and public aliases. Validate against
 the distinct connection entries in [inventory](../../ansible/inventory/hosts.yml)
 and check existing IDs against [enrollment](../../config/health.yml).
-Only Ubuntu Dev is enrolled. Reserving six more report IDs grants no
-collection rights. Review membership changes and advance the cohort version
+Only entries in [health.yml](../../config/health.yml) are enrolled.
+Reserving a report ID grants no collection rights. Review membership changes and advance the cohort version
 before comparing days. Glass Onion owns the fixed household names.
 
 | Public alias | Display name | Role |
@@ -445,7 +487,7 @@ before comparing days. Glass Onion owns the fixed household names.
 ### Schema 3 and evidence boundaries
 
 Call `health_daily.assemble(directory)` locally under the controller account.
-It reads the single active handoff through `health_verified.current()`.
+It reads the enrolled subset through `health_verified.retained()`.
 Opting into expired metadata retains only the opaque ID and measurement
 time for stale results. Missing, busy or invalid reads contribute no values.
 Reassemble after withdrawal. Discard any previous report on error.
@@ -482,9 +524,10 @@ On Ubuntu Dev from Abbey Root, use the following offline fixture command.
 PYTHONPATH=. python3 -B tests/health_daily_preview.py --example zero
 ```
 
-Other cases are empty, problem, mixed, failed and stale. The fixture runs
-the private verification path in temporary directories with fictional
-results. Only the sanitized development report reaches the owner-private
+Other cases are empty, problem, mixed, partial, failed and stale. The partial
+case exercises three current measurements, one expired measurement and
+three gaps. Each example uses the verification path in a shared temporary
+store with fictional enrollment and results. Only the sanitized development report reaches the owner-private
 `~/.local/state/glass-onion-health/seven.json`. It leaves v2 preview.json
 alone. No historical observations are inputs.
 

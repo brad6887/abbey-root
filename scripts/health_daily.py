@@ -1,11 +1,11 @@
-"""Assemble one private handoff into a bounded report. No collection or delivery."""
+"""Assemble private handoffs into a bounded report. No collection or delivery."""
 import json
 from pathlib import Path
 
 import yaml
 
 from scripts import health_verified
-from scripts.health_evidence import FRESH_MS, now_ms
+from scripts.health_evidence import CHECK, FRESH_MS, enrollment, now_ms
 from scripts.health_snapshot import require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +23,7 @@ ROSTER = (
 
 def roster():
     groups = yaml.safe_load((ROOT/"ansible/inventory/hosts.yml").read_text())["all"]["children"]
-    enrolled = yaml.safe_load((ROOT/"config/health.yml").read_text())
+    enrolled = enrollment()
     hosts = {name for group in groups.values() for name, attrs in group.get("hosts", {}).items()
              if attrs and "ansible_host" in attrs}
     require(all(len(set(column)) == 7 for column in zip(*ROSTER)))
@@ -52,7 +52,7 @@ def _assemble(results, created, *, development=False):
         if status == "stale":
             rows[alias] = dict(status="stale", at=at)
             continue
-        require(item["run"] not in runs and item["check"] == "failed-units" and item["complete"] is True)
+        require(item["run"] not in runs and item["check"] == CHECK and item["complete"] is True)
         runs.add(item["run"])
         require(item["issued"] <= at <= item["verified"] <= created)
         expires = min(item["issued"], at) + FRESH_MS
@@ -65,6 +65,7 @@ def _assemble(results, created, *, development=False):
 
 
 def assemble(directory):
-    """Trusted local API. Only the controller's current single target is supported."""
-    result = health_verified.current(directory, include_expired=True)
-    return _assemble([result], now_ms())
+    """Read approved enrollments only. Never discover evidence by scanning files."""
+    _, allowed = roster()
+    results = health_verified.retained(directory, sorted(allowed))
+    return _assemble(results, now_ms())

@@ -18,7 +18,9 @@ class Daily(unittest.TestCase):
     def test_inventory_and_enrollment(self):
         names, enrolled = daily.roster()
         self.assertEqual(len(names), 7)
-        self.assertEqual(enrolled, {"h0001"})
+        self.assertEqual(enrolled, {spec["id"] for spec in daily.enrollment().values()})
+        self.assertIn("h0001", enrolled)
+        self.assertEqual(names["h0002"], "ai")
         self.assertEqual(names["h0001"], "dev")
         with patch.object(daily, "ROSTER", daily.ROSTER[:-1]):
             with self.assertRaises(ValueError):
@@ -26,10 +28,10 @@ class Daily(unittest.TestCase):
 
     def test_supported_boundary(self):
         result = fictional("h0001", NOW-100, 3, NOW)
-        with patch.object(daily.health_verified, "current", return_value=result) as read, \
+        with patch.object(daily.health_verified, "retained", return_value=[result]) as read, \
                 patch.object(daily, "now_ms", return_value=NOW):
             report = daily.assemble(Path("fixture"))
-            read.assert_called_once_with(Path("fixture"), include_expired=True)
+            read.assert_called_once_with(Path("fixture"), sorted(daily.roster()[1]))
         self.assertEqual(report["source"], "verified-handoff")
         self.assertEqual(report["today"]["systems"]["dev"],
                          dict(status="verified", at=NOW-98, value=3, expires=NOW-100+FRESH_MS))
@@ -45,9 +47,12 @@ class Daily(unittest.TestCase):
         a = fictional("h0001", NOW-100, 0, NOW)
         b = fictional("h0001", NOW-100, 3, NOW)
         c = fictional("h0002", NOW-100, 3, NOW)
-        for rows in ([a, a], [a, b], [c]):
-            with self.assertRaises(ValueError):
-                daily._assemble(rows, NOW)
+        # Exercise a roster member without enrollment regardless of live configuration.
+        aliases, _ = daily.roster()
+        with patch.object(daily, "roster", return_value=(aliases, {"h0001"})):
+            for rows in ([a, a], [a, b], [c]):
+                with self.assertRaises(ValueError):
+                    daily._assemble(rows, NOW)
         c["observation"]["run"] = a["observation"]["run"]
         with self.assertRaises(ValueError):
             daily._assemble([a, c], NOW, development=True)

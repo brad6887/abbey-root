@@ -7,7 +7,7 @@ from ansible.plugins.callback import CallbackBase
 
 from scripts.health_snapshot import require
 from scripts.health_units import MAX_BYTES, convert
-from scripts.health_evidence import claim, locked, now_ms, publish, read_private
+from scripts.health_evidence import claim, locked, now_ms, publish, read_private, slot
 
 PLAYBOOK = Path(__file__).resolve().parents[2] / "ansible/playbooks/lab-check.yml"
 REGISTER = "failed_systemd_units"
@@ -105,7 +105,9 @@ class CallbackModule(CallbackBase):
         self.started = self.collecting = False
         try:
             if Path(playbook._file_name).resolve() == PLAYBOOK:
-                self.batch = Handoff(Path.home() / ".local/state/abbey-health")
+                root = Path.home() / ".local/state/abbey-health"
+                system = os.environ.get("ABBEY_HEALTH_SYSTEM")
+                self.batch = Handoff(root if system is None else slot(root, system))
         except Exception:
             self.reject()
 

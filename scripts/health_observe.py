@@ -15,7 +15,7 @@ import yaml
 
 from scripts.health_consumer import consume
 from scripts.health_verified import withdraw
-from scripts.health_evidence import check_directory, locked, prepare, publish, read_private
+from scripts.health_evidence import check_directory, enrollment, locked, prepare, scope_info, slot
 from scripts.health_units import COMMAND, convert
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +62,7 @@ def select(host):
     reason = "Target selection rejected"
     ensure(re.fullmatch(r"[a-z][a-z0-9-]{0,62}", host) and
            host not in {"all", "ungrouped", "localhost"}, reason)
-    allowed = yaml.safe_load((ROOT / "config/health.yml").read_text())
+    allowed = enrollment()
     ensure(host in allowed, reason)
     groups = yaml.safe_load((ROOT / "ansible/inventory/hosts.yml").read_text())["all"]["children"]
     ensure(host not in groups, reason)
@@ -174,40 +174,31 @@ def summary(result, rc):
     return 1
 
 
-def check_scope(state, scope, dry):
-    # The trial used a fresh directory. Never replace an unrelated private mapping.
-    with locked(state):
-        try:
-            existing = read_private(state, "expected.json")
-        except FileNotFoundError:
-            ensure(not (state/"expected.json").is_symlink(), "Unsafe scope file")
-            if not dry:
-                publish(state, scope, "expected.json")
-        else:
-            ensure(existing == scope, "Conflicting protected scope")
-
-
 def observe(host, dry):
     ensure(socket.gethostname().split(".")[0] == CONTROLLER, "Approved Rocky controller required")
     scope, connection = select(host)
-    state = Path.home()/".local/state/abbey-health"
+    root = Path.home()/".local/state/abbey-health"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    system = scope[host]["id"]
+    state = slot(root, system)
     guard = state/"observe"
     for path in (state, guard):
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         check_directory(path)
     print(f"Abbey Health Observation\nHost: {host}\nCheck: failed-units", flush=True)
-    with locked(guard), tempfile.TemporaryDirectory(dir=guard) as tmp:
+    with locked(root), locked(guard), tempfile.TemporaryDirectory(dir=guard) as tmp:
         if not dry:
             withdraw(state)
         before = PLAY.read_bytes()
         cmd, env = preflight(Path(tmp), host, connection)
         ensure(before == PLAY.read_bytes(), "Playbook changed during preflight")
-        check_scope(state, scope, dry)
+        ensure(scope_info(state)[0] == scope, "Conflicting protected scope")
         if dry:
             print("Preflight passed. No observation attempted.")
             return 0
-        token = prepare(state)
+        token = prepare(state, selected=scope)
         ensure(token.expected == (scope[host]["id"],), "Execution scope changed")
+        env["ABBEY_HEALTH_SYSTEM"] = system
         env["ABBEY_HEALTH_RUN"] = token.run
         rc, _, _ = invoke(cmd, env, Path(tmp))
         if rc < 0:

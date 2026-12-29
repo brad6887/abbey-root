@@ -49,11 +49,10 @@ omit --preflight-only. This repeats the selection checks before execution.
 abbey health observe --host ubuntu-dev01 --check failed-units
 ```
 
-The [operator](../../scripts/health_observe.py) holds a nonblocking lock on
-the private observe directory through preflight, launch and verification.
-Existing evidence locks protect shorter file operations. The command creates
-the expected mapping when absent and rejects a conflicting mapping. It holds
-a new expectation in memory and enables the callback for the scoped child.
+The [operator](../../scripts/health_observe.py) serializes launches on the
+private root and holds the selected system/check guard through verification.
+It derives the expected mapping from enrollment in memory. The callback
+receives the fresh execution ID and selected opaque system ID.
 No manual callback variables or marker preparation are required.
 
 The local terminal displays the requested alias and a bounded summary.
@@ -69,21 +68,23 @@ count says nothing about unrelated services or overall host health.
 
 ## Verified handoff
 
-A real attempt withdraws the prior verified.json after selection and guard
-acquisition, before its internal preflight. Standalone preflight leaves it
+A real attempt withdraws only the selected system’s prior claim and
+verified count before internal preflight. Standalone preflight leaves it
 untouched. Exit zero for a live observation requires a successful private
 handoff. Treat failed or interrupted attempts as unverified. Never promote
 a prior count, copy callback data into the handoff or reconstruct a token.
 Use the [protected reader and expiry rules](../architecture/HEALTH_SNAPSHOT.md#verified-observation-handoff-phase-3h)
-for later assembly. The file stays on the controller.
+for later assembly. Leave legacy root-level files in place. Never seed the
+[keyed directories](../architecture/HEALTH_SNAPSHOT.md#multi-system-verified-retention)
+from an older record. A missing count requires separate authorization for a
+new observation.
 
 ## Evidence and recovery
 
 The [execution contract](../architecture/HEALTH_SNAPSHOT.md#independent-execution-verification-phase-3d)
 defines the four-hour age limit, original measurement timestamps, private
-file checks and single-use identity. Retain only the current controller
-files under ~/.local/state/abbey-health with directories 0700 and files
-0600. Expiration withdraws evidence from use. It does not erase files.
+file checks and single-use identity. Keep controller evidence under
+`~/.local/state/abbey-health` with directories 0700 and files 0600. Expiration withdraws evidence from use. It does not erase files.
 No database, report history service or dashboard delivery is involved.
 
 On contention, wait for the owner to finish. Do not remove locks or reuse

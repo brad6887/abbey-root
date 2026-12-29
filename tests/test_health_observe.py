@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import yaml
 
-from scripts import health_observe as op, health_verified
+from scripts import health_observe as op, health_verified, health_evidence as store
 
 HOST = "fixture-one"
 ARGS = ["observe", "--host", HOST, "--check", "failed-units"]
@@ -48,7 +48,10 @@ class Operator(unittest.TestCase):
         self.base = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.home = self.base/"home"
         self.home.mkdir()
-        self.state = self.home/".local/state/abbey-health"
+        self.root = self.home/".local/state/abbey-health"
+        self.root.mkdir(mode=0o700, parents=True)
+        self.state = store.slot(self.root, UNIT["id"])
+        stack.enter_context(patch.object(store, "ENROLLMENT", self.base/"config/health.yml"))
         self.inventory = self.base/"ansible/inventory/hosts.yml"
         self.inventory.parent.mkdir(parents=True)
         self.inventory.write_text(yaml.safe_dump({"all": {"children": {"fiction": {"hosts": {
@@ -103,10 +106,10 @@ class Operator(unittest.TestCase):
                     op.preflight(self.home, HOST, {})
                 self.assertEqual(child.call_count, len(outputs))
 
-    def run_main(self):
+    def run_main(self, host=HOST):
         stream = io.StringIO()
         with patch.object(op.socket, "gethostname", return_value=op.CONTROLLER), \
-                patch.object(sys, "argv", ["abbey-health", *ARGS]), \
+                patch.object(sys, "argv", ["abbey-health", "observe", "--host", host, "--check", "failed-units"]), \
                 contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
             code = op.main()
         text = stream.getvalue()
@@ -129,7 +132,7 @@ class Operator(unittest.TestCase):
     def test_failed_preflight_withdraws_only_for_real_attempt(self):
         self.state.mkdir(mode=0o700, parents=True)
         previous = self.state / health_verified.FILE
-        op.publish(self.state, {}, health_verified.FILE)
+        store.publish(self.state, {}, health_verified.FILE)
         with patch.object(op.socket, "gethostname", return_value=op.CONTROLLER), \
                 patch.object(op, "preflight", side_effect=op.Rejected("rejected")):
             for dry in (True, False):
@@ -141,10 +144,10 @@ class Operator(unittest.TestCase):
         self.state.mkdir(mode=0o700, parents=True)
         with patch.object(op, "preflight", return_value=([], {})), \
                 patch.object(op, "invoke") as launch:
-            with patch.object(op, "publish", side_effect=OSError("PRIVATE_LOG")):
+            with patch.object(store, "publish", side_effect=OSError("PRIVATE_LOG")):
                 self.assertEqual(self.run_main()[0], 1)
-            op.publish(self.state, {"different": UNIT}, "expected.json")
-            self.assertIn("Conflicting protected scope", self.run_main()[1])
+            with patch.object(op, "select", return_value=({HOST: dict(UNIT, zone="America/Chicago")}, {})):
+                self.assertIn("Conflicting protected scope", self.run_main()[1])
             launch.assert_not_called()
 
     def test_callback_missing(self):
@@ -169,19 +172,28 @@ class Operator(unittest.TestCase):
     @unittest.skipUnless(os.getenv("ABBEY_SYNTHETIC_CONTROLLER") == "1", "isolated Ansible only")
     def test_isolated_workflow(self):
         original = op.invoke
+        second = "fixture-two"
+        members = {HOST: UNIT, second: dict(id="h0002", zone="UTC")}
+        store.ENROLLMENT.write_text(yaml.safe_dump(members))
+        active = HOST
+
+        def local(host):
+            self.assertEqual(host, active)
+            return {host: members[host]}, {"ansible_connection": "local"}
 
         def child(args, env, folder):
             self.assertIn("StrictHostKeyChecking=yes", env["ANSIBLE_SSH_ARGS"])
             if "ABBEY_HEALTH_RUN" in env:
+                self.assertEqual(env["ABBEY_HEALTH_SYSTEM"], members[active]["id"])
                 inventory = yaml.safe_load((folder/"single.yml").read_text())
-                self.assertEqual(inventory["all"]["hosts"], {HOST: {"ansible_connection": "local"}})
+                self.assertEqual(inventory["all"]["hosts"], {active: {"ansible_connection": "local"}})
                 if outcome == "no_start":
                     return 0, "PRIVATE_LOG", False
                 env["FIXTURE_OUTCOME"] = outcome
                 args = [sys.executable, "-c", CHILD, *args[3:]]
             return original(args, env, folder)
 
-        with patch.object(op, "select", return_value=({HOST: UNIT}, {"ansible_connection": "local"})), \
+        with patch.object(op, "select", side_effect=local), \
                 patch.object(op, "invoke", side_effect=child):
             for outcome, expected, reason in (("zero", 0, "0 failed units"),
                                               ("no_start", 1, "No new evidence"),
@@ -199,6 +211,17 @@ class Operator(unittest.TestCase):
                 else:
                     self.assertEqual(handoff["observation"]["value"], 3 if outcome == "problem" else 0)
                     self.assertNotIn("PRIVATE_LOG", json.dumps(handoff))
+            first = (self.state/health_verified.FILE).read_bytes()
+            active = second
+            for outcome, code in (("problem", 0), ("error", 1)):
+                self.assertEqual(self.run_main(active)[0], code)
+                self.assertEqual((self.state/health_verified.FILE).read_bytes(), first)
+                rows = health_verified.retained(self.root, ["h0001", "h0002"])
+                self.assertEqual(rows[0]["observation"]["value"], 0)
+                if code:
+                    self.assertEqual(rows[1], {"status": "missing"})
+                else:
+                    self.assertEqual(rows[1]["observation"]["value"], 3)
         report = (self.state/"units.json").read_text()
         self.assertNotIn(HOST, report)
         self.assertNotIn("PRIVATE_LOG", report)

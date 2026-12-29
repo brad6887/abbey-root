@@ -6,15 +6,45 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import tempfile
 import time
 import uuid
 
+import yaml
+
 from scripts.health_snapshot import require
 from scripts.health_units import convert, invalid_number, unique
 
 FRESH_MS = 4 * 3600 * 1000
+ENROLLMENT = Path(__file__).resolve().parents[1]/"config/health.yml"
+CHECK = "failed-units"
+
+
+class _EnrollmentLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        return unique(self.construct_pairs(node, deep=deep))
+
+
+def enrollment():
+    """Validate all enrolled identities together, including ID uniqueness."""
+    allowed = yaml.load(ENROLLMENT.read_text(), Loader=_EnrollmentLoader)
+    require(type(allowed) is dict)
+    if allowed:
+        convert(json.dumps(dict(expected=allowed, results=[])).encode())
+    return allowed
+
+
+def slot(root, system, check=CHECK):
+    """A single deterministic directory per approved system/check pair."""
+    check_directory(root)
+    return root / _slot_name(system, check)
+
+
+def _slot_name(system, check=CHECK):
+    require(type(system) is str and re.fullmatch(r"h[0-9]{4}", system) and check == CHECK)
+    return f"v1-{system}-{check}"
 
 
 def now_ms():
@@ -71,7 +101,16 @@ def locked(directory):
 
 
 def scope_info(directory):
-    scope = read_private(directory, "expected.json")
+    if directory.name.startswith("v1-"):
+        # Recompute the one-member scope in memory. Never persist inventory names.
+        check_directory(directory.parent)
+        check_directory(directory)
+        scope = {name: spec for name, spec in enrollment().items()
+                 if _slot_name(spec["id"]) == directory.name}
+        require(len(scope) == 1)
+    else:
+        # Original single-directory callback and offline fixtures.
+        scope = read_private(directory, "expected.json")
     raw = json.dumps({"expected": scope, "results": []}, sort_keys=True).encode()
     return scope, json.loads(convert(raw)), hashlib.sha256(raw).hexdigest()
 
@@ -88,10 +127,12 @@ class Expectation:
                     scope=self.scope, state=state)
 
 
-def prepare(directory):
+def prepare(directory, *, selected=None):
     """Caller must discard any previous handle before attempting a new launch."""
     with locked(directory):
-        _, report, digest = scope_info(directory)
+        scope, report, digest = scope_info(directory)
+        if selected is not None:
+            require(scope == selected)
         token = Expectation(str(uuid.uuid4()), now_ms(), tuple(sorted(report["records"])), digest)
         try:
             previous = read_private(directory, "intent.json")
