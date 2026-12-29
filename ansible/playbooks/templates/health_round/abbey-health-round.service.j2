@@ -11,7 +11,7 @@ WorkingDirectory=/home/bcooke/git/abbey-root
 Environment=HOME=/home/bcooke PATH=/usr/bin:/bin LANG=C.UTF-8 GIT_OPTIONAL_LOCKS=0
 Environment=ABBEY_ROUND_REVISION={{ health_revision }}
 UnsetEnvironment=SSH_AUTH_SOCK SSH_AGENT_PID PYTHONPATH BASH_ENV
-ExecStart=/home/bcooke/git/abbey-root/tools/bin/abbey health round
+ExecStart=/usr/bin/bash /home/bcooke/git/abbey-root/tools/bin/abbey health round
 TimeoutStartSec=600
 TimeoutStopSec=10
 Restart=no
