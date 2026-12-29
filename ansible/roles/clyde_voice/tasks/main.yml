@@ -34,7 +34,7 @@
 
 - name: Inspect status without modifying the service
   ansible.builtin.command:
-    argv: [systemctl, --system, show, clyde-voice.service, --property=ActiveState,UnitFileState,User,FragmentPath,DropInPaths]
+    argv: [systemctl, --system, show, clyde-voice.service, "--property=ActiveState,UnitFileState,User,FragmentPath,DropInPaths"]
   check_mode: false
   changed_when: false
   register: voice_status
@@ -58,6 +58,7 @@
         password: '!'
         groups: ''
         append: false
+        create_home: false
       check_mode: true
       no_log: true
       register: voice_policy

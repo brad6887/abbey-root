@@ -140,18 +140,47 @@ limits above. Review the complete change and recovery plan before any play.
 | Offline models | Assets operation with private archive and independent digest yields verified worker-readable tree | Isolated use passed. Require external approval of contents, versions and digest before installation. |
 | Credential preparation | Credential play with new generation and verified pin stages a private pair and trust file without selecting them | Isolated staging passed. Check ownership and effective pin on the supervised path. |
 | Dialogue identity and adapter | Dialogue install with three modules and staged public grant creates locked account, fixed login executable and source restriction | Container install and audit passed. Confirm actual PAM, restricted SSH, source, forced command and denied forwarding. |
-| Activation and admission | Voice activate with approved generation, pin and manifest supplies systemd credentials and creates the 0660 request socket | Transient fixture only. Require managed UID, peer denial, no agent and denial on bad trust. |
-| Complete exchange | Submit bounded controlled input as worker UID. Expect base.en recognition, restricted SSH, loopback dialogue, contextual follow-up and non-silent Alan at 1.1× | Separate model children passed. Both authenticated turns through the actual unit remain open. |
-| Recovery | Restart only the disposable system worker, exercise cancellation, overlap and withdrawal as above, then prove fresh recovery | Separate transient tests passed. Repeat with both installed roles and verify no late response. |
-| Audit and rollback | Compare voice and dialogue audit with expected manifests, pin and grants. Revoke, drain, withdraw, verify denial and inspect inactive state before retirement | Combined audit, removal and clean reprovisioning remain open. Review partial account creation manually before retry because the identity guard rejects incomplete account/unit pairs. |
+| Activation and admission | Voice activate with approved generation, pin and manifest supplies systemd credentials and creates the 0660 request socket | Installed guest unit tested. Recheck managed UID, peer denial, no agent and denial on bad trust. |
+| Complete exchange | Submit bounded controlled input as worker UID. Expect base.en recognition, restricted SSH, loopback dialogue, contextual follow-up and non-silent Alan at 1.1× | Guest turns passed with synthetic dialogue. Require real shared inference separately. |
+| Recovery | Restart only the disposable system worker, exercise cancellation, overlap and withdrawal as above, then prove fresh recovery | Installed guest lifecycle tested. Repeat with both installed roles and verify no late response. |
+| Audit and rollback | Compare voice and dialogue audit with expected manifests, pin and grants. Revoke, drain, withdraw, verify denial and inspect inactive state before retirement | Guest audit and retirement tested. Retained files require separate review before reusing IDs. Review partial account creation manually before retry because the identity guard rejects incomplete account/unit pairs. |
 
-**Rehearsal blocker.** The account container test explicitly rejects a
-running system manager. The transient sandbox runs real systemd but calls
-the fixture worker with dynamic peers and loopback ports. It does not
-exercise the installed managed entry point with its fixed host, private
-socket and account. Its real-model mode uses the development handoff.
-Provide an isolated systemd-backed rehearsal target and a bounded same-UID
-request driver for the installed socket before commissioning. Exercise
-both roles with the actual unit and fixed-command SSH, then verify rollback
-and cleanup. Neither existing fixture alone proves this. Do not use the
-permanent hosts to close that gap.
+## Disposable supervised rehearsal
+
+Use `tests/clyde-supervised.py` only in a fresh, private Ubuntu 24.04
+systemd-nspawn guest with a running system manager and delegated CPU,
+memory and pids controllers. The earlier contributor container without
+PID 1 systemd cannot substitute. Use a throwaway root filesystem, root:root
+0755 at its root, under a private parent. Never share host credentials,
+host manager sockets, home directories, SSH agents or writable host mounts.
+Use a unique clyde-h3- machine name, private network with only lo, no
+registration or journal link, and a bounded transient parent service.
+Require an independent cleanup path even if the guest test exits early.
+
+1. Use the contributor test environment (Ansible Core 2.16, Python 3.12,
+   sudo, systemd, libpam-systemd, curl, libgomp1 and OpenSSH client/server).
+   Remove inherited host keys and machine ID in the image before boot.
+   Generate guest-only SSH host keys and run ssh.service on port 22 only
+   inside the isolated network. Resolve ai-worker01 and ubuntu-dev01 to
+   127.0.0.1 in the guest. Check PID 1, D-Bus and logind health.
+2. Inside the guest place the approved application voice export in
+   /root/voice, both roles under /root/ansible/roles, the reviewed
+   fixture under /root/tests and the reviewed mode 0600 archive under
+   /var/tmp as above. Check REV and DIGEST against the reviewed inputs.
+   No key, model or guest image belongs in Git.
+3. Only after checking isolation create the guest-only marker
+   /run/clyde-h3-disposable. From /root there, with the contributor
+   Ansible environment on PATH, run `python3 -B tests/clyde-supervised.py`.
+   The guarded driver calls role tasks directly with local inventory for
+   each alias. The production controller wrappers are syntax-checked
+   separately. Service state comes from the guest manager. Expected
+   missing-key and missing-pin activation failures must leave it disarmed.
+4. The socket client runs as the worker UID. The loopback HTTP fixture
+   checks the fixed model, recognized question and prior pair. It is
+   deterministic and has no GPU. No external inference is performed.
+   Require validated audio and fresh recovery after interruption.
+5. Confirm role withdrawal, purge and retirement. Always stop the unique
+   parent unit, verify guest processes and mounts are gone and destroy
+   only that disposable root and workspace, including retained model data,
+   guest host keys and test grants. Never run the removal test on a
+   permanent host.
