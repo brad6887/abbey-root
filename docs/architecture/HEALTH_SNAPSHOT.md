@@ -421,3 +421,76 @@ intent expiry, so it cannot enforce the full live lifetime.
   newer authenticated tombstone. Roll back only through a newer revision
   of still-valid evidence with original deadlines, otherwise disable the
   feed. Test outage, rotation, withdrawal and rollback before activation.
+
+## Seven-system daily report
+
+[Report membership](../../scripts/health_daily.py) binds the seven approved
+inventory aliases to stable opaque IDs and public aliases. Validate against
+the distinct connection entries in [inventory](../../ansible/inventory/hosts.yml)
+and check existing IDs against [enrollment](../../config/health.yml).
+Only Ubuntu Dev is enrolled. Reserving six more report IDs grants no
+collection rights. Review membership changes and advance the cohort version
+before comparing days. Glass Onion owns the fixed household names.
+
+| Public alias | Display name | Role |
+| --- | --- | --- |
+| dev | Ubuntu Dev | Development and infrastructure services |
+| ai | AI Worker | Ollama and AI services |
+| automation | Rocky Ansible | Automation controller |
+| edge | Edge | DNS and infrastructure services |
+| sensor | Sensor | Lab sensor host |
+| sites | Sites | Website hosting |
+| display | Glass Onion | Household dashboard |
+
+### Schema 3 and evidence boundaries
+
+Call `health_daily.assemble(directory)` locally under the controller account.
+It reads the single active handoff through `health_verified.current()`.
+Opting into expired metadata retains only the opaque ID and measurement
+time for stale results. Missing, busy or invalid reads contribute no values.
+Reassemble after withdrawal. Discard any previous report on error.
+Execution identity and verification time stay in private evidence. Reject
+duplicate systems, repeated execution IDs and out-of-scope measurements.
+
+Compact JSON is limited to 4096 bytes. Schema 3 distinguishes the local
+`verified-handoff` source from `development`. The preview rejects controller
+data. A source label never authenticates a file. The v2 simulation is separate.
+
+- `today` contains created (Unix ms), cohort 1, definition 1 and systems.
+  Definition 1 covers failed systemd units only. Every public alias occurs
+  exactly once. A missing row carries only status. A stale row adds at.
+  A verified row adds at, value (0–9999) and expires from the Phase 3H
+  deadline. Never use report creation time as measurement time.
+- Withdraw counts at expiry or Central day rollover. A fresh zero passes
+  only the unit check. A positive count degrades the system. Connection,
+  service, application and backup evidence are still missing. No seven-system
+  report can establish overall health with this check alone.
+- The assembler emits today only. The development reader can compare an
+  optional independent yesterday of identical shape. Require consecutive
+  Central dates, unchanged aliases and versions, and all seven unit checks
+  measured on their respective days and fresh at the earlier cutoff and
+  current read respectively. Comparisons describe failed units only.
+  Suppress differences on incomplete or incompatible days. Never synthesize
+  a previous day. History retention and authenticated transport remain gated
+  by the [delivery prerequisites](#proposed-live-delivery-contract).
+
+### Development review
+
+On Ubuntu Dev from Abbey Root, use the following offline fixture command.
+
+```sh
+PYTHONPATH=. python3 -B tests/health_daily_preview.py --example zero
+```
+
+Other cases are empty, problem, mixed, failed and stale. The fixture runs
+the private verification path in temporary directories with fictional
+results. Only the sanitized development report reaches the owner-private
+`~/.local/state/glass-onion-health/seven.json`. It leaves v2 preview.json
+alone. No historical observations are inputs.
+
+Enable Abbey Health in Glass Onion development settings. Press Shift+D,
+select **Seven systems** under **Abbey Health simulation**, close the panel
+and open Abbey Health from the menu. The file is read once per minute.
+Regenerate the fixture after expiry for a fresh simulation. For the
+file-backed browser tests, use the zero fixture and a current v2 recovered
+example, with ABBEY_SEVEN_PREVIEW=1 and ABBEY_HEALTH_PREVIEW=1.

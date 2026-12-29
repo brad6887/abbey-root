@@ -55,7 +55,7 @@ def preserve(directory, token, result, intent, verified):
         raise ValueError("Existing observation")
 
 
-def current(directory):
+def current(directory, *, include_expired=False):
     """Read only the committed handoff. Never derive success from callback files."""
     try:
         check_directory(directory)
@@ -67,6 +67,8 @@ def current(directory):
             _, report, digest = scope_info(directory)
             require(intent.get("scope") == digest and list(report["records"]) == [item["system"]])
             if now - item["issued"] >= FRESH_MS or now - item["at"] >= FRESH_MS:
+                if include_expired:
+                    return {"status": "stale", "expired": {"system": item["system"], "at": item["at"]}}
                 return {"status": "stale"}
             return {"status": "verified", "observation": item}
     except FileNotFoundError:
