@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfoNotFoundError
 
 from scripts.health_evidence import (CHECK, FRESH_MS, check_directory, locked, now_ms,
                                      publish, read_private, scope_info, slot)
-from scripts.health_evidence import AVAIL, check_of
+from scripts.health_evidence import AVAIL, DNS, check_of
 from scripts.health_snapshot import require
 
 FILE = "verified.json"
@@ -21,15 +21,17 @@ def withdraw(directory):
 
 def _validate(item, intent, now, check=CHECK):
     fields = {"schema", "run", "system", "check", "issued", "at", "verified", "value", "complete"}
-    if check == AVAIL:
+    if check in (AVAIL, DNS):
         fields.add("received")
     require(type(item) is dict and item.keys() == fields and item["check"] == check)
-    require(type(item["schema"]) is int and item["schema"] == (2 if check == AVAIL else 1))
+    require(type(item["schema"]) is int and item["schema"] == (2 if check in (AVAIL, DNS) else 1))
     require(type(item["system"]) is str and re.fullmatch(r"h[0-9]{4}", item["system"]))
     require(type(item["run"]) is str and str(uuid.UUID(item["run"], version=4)) == item["run"])
-    if check == AVAIL:
-        require(item["value"] in ("pong", "unreachable", "collection_failed"))
-        success = item["value"] == "pong"
+    if check in (AVAIL, DNS):
+        measured = ("healthy", "failed") if check == DNS else ("pong",)
+        diagnostics = ("unreachable",) if check == DNS else ("unreachable", "collection_failed")
+        require(item["value"] in measured + diagnostics)
+        success = item["value"] in measured
         require(item["complete"] is success)
         require(type(item["received"]) is int)
         if success:
@@ -57,14 +59,14 @@ def preserve(directory, token, result, intent, verified):
     """Consumer only, under its evidence lock after successful execution and verification."""
     require(len(token.expected) == 1 and token.check == check_of(directory))
     diagnostic = result["status"] == "diagnostic"
-    require((diagnostic and token.check == AVAIL) or result["status"] == "verified")
+    require((diagnostic and token.check in (AVAIL, DNS)) or result["status"] == "verified")
     system, = token.expected
     require(list(result["records"]) == [system])
     row = result["records"][system]
     item = dict(schema=1, run=token.run, system=system, check=token.check,
                 issued=token.issued, at=row.get("at"), verified=verified,
                 value=row["status"] if diagnostic else row["value"], complete=not diagnostic)
-    if token.check == AVAIL:
+    if token.check in (AVAIL, DNS):
         item.update(schema=2, received=row["received"])
     _validate(item, intent, verified, token.check)
     require(scope_info(directory)[2] == token.scope)
@@ -114,8 +116,8 @@ def current(directory, *, include_expired=False):
             if now - item["issued"] >= FRESH_MS or now - event >= FRESH_MS:
                 if include_expired:
                     expired = {"system": item["system"], "at": event}
-                    if check == AVAIL:
-                        expired["check"] = AVAIL
+                    if check in (AVAIL, DNS):
+                        expired["check"] = check
                     return {"status": "stale", "expired": expired}
                 return {"status": "stale"}
             if not item["complete"]:

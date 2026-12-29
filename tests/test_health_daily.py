@@ -28,11 +28,12 @@ class Daily(unittest.TestCase):
 
     def test_supported_boundary(self):
         result = fictional("h0001", NOW-100, 3, NOW)
-        with patch.object(daily.health_verified, "retained", side_effect=[[result], []]) as read, \
+        with patch.object(daily.health_verified, "retained", side_effect=[[result], [], []]) as read, \
                 patch.object(daily, "now_ms", return_value=NOW):
             report = daily.assemble(Path("fixture"))
-            self.assertEqual(read.call_count, 2)
-            read.assert_called_with(Path("fixture"), sorted(daily.roster()[1]), daily.AVAIL)
+            self.assertEqual(read.call_count, 3)
+            read.assert_any_call(Path("fixture"), sorted(daily.roster()[1]), daily.AVAIL)
+            read.assert_called_with(Path("fixture"), [daily.EDGE], daily.DNS)
         self.assertEqual(report["source"], "verified-handoff")
         self.assertEqual(report["today"]["systems"]["dev"],
                          dict(status="verified", at=NOW-98, value=3, expires=NOW-100+FRESH_MS))

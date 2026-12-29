@@ -415,12 +415,48 @@ attempt. Require issued ≤ started ≤ received ≤ generated ≤ verified. Exp
 at issued plus four hours. The reader returns a verified observation or a
 separate diagnostic attempt, then only stale metadata.
 
+### Authoritative Edge DNS
+
+Only the enrolled Edge alias and its reserved ID may select dns. Rocky
+sends one nonrecursive UDP IN A question for edge01.home.arpa. to port 53
+of the inventory IPv4 address. The inventory address must agree with the
+primary IP in the Edge host variables. This is the expected answer too.
+See [network identity](../runbooks/network-identity-onboarding.md).
+The controller queries the numeric endpoint directly without OS resolution,
+search domains, fallback, retries or a remote task. The timeout is three
+seconds. This tests the designated LAN endpoint. It does not authenticate
+the DNS server software or prove external recursion.
+
+The [probe](../../scripts/health_dns.py) binds the question, endpoint,
+port and enrollment into the scope digest. The transaction uses the first
+16 random bits of the run UUID. The connected socket restricts the sender.
+The existing callback claims the intent and writes only the typed projection
+to dns.json. The independent consumer checks the original in-memory exchange
+against that result, the expectation, source controller/authoritative-a,
+timestamps and completion. A stored projection alone cannot certify a run.
+
+- Healthy requires a timely matching peer, transaction, response opcode,
+  question, authoritative flag, no truncation, NOERROR and one matching
+  IN A answer. The narrow accepted wire format allows a literal owner or
+  pointer to the question and no auxiliary records. Other answer shapes
+  cannot pass. The packet limit is 512 bytes.
+- A verified negative answer (including NXDOMAIN, SERVFAIL, missing,
+  non-authoritative or incorrect address) carries failed. A timeout or
+  refused datagram yields an unreachable diagnostic. Neither proves power
+  state. A malformed or mismatched exchange cannot supply a positive result.
+  Collection or verification failure leaves the selected claim unavailable.
+- Private schema 2 uses check dns and values healthy, failed or unreachable.
+  The first two are complete measurements at controller receipt. Unreachable
+  has complete false and null at. Expiration is four hours from intent
+  issuance. Never store packets, names, addresses or response text in the
+  report. The run identifier remains private.
+
 ### Multi-system verified retention
 
 The controller root is `~/.local/state/abbey-health`. Each approved pair
 has one directory named `v1-<system>-<check>`, for example
 `v1-h0001-failed-units`. The path version and record schema are independent.
-The allowlist contains failed-units and availability. The [storage helpers](../../scripts/health_evidence.py)
+The allowlist contains failed-units, availability and Edge-only dns. The [storage helpers](../../scripts/health_evidence.py)
 derive paths from validated opaque IDs and the selected check. Report membership
 cannot authorize a launch.
 
@@ -429,7 +465,7 @@ cannot authorize a launch.
   lock for each key independently. A busy key withholds its own value.
   The assembled report is a set of individually timed reads.
 - Each directory owns intent.json, run.json, verified.json and one result
-  file (units.json or availability.json).
+  file (units.json, availability.json or dns.json).
   The launcher passes the opaque ID to the callback via ABBEY_HEALTH_SYSTEM.
   Selection, preparation, callback claim, promotion and later reads use the
   same single enrollment entry from [health.yml](../../config/health.yml).
@@ -546,6 +582,11 @@ data. A source label never authenticates a file. The v2 simulation is separate.
   diagnostic, value, at (attempt receipt time) and expires. They never count
   as connections. Withhold expired values independently. Definition 2
   comparisons stay disabled pending compatible two-check history.
+- Definition 3 retains definition 2 and adds edgeDns for Edge only. Missing
+  and stale use the same shapes. Verified rows carry healthy or failed,
+  diagnostics carry unreachable. Timed rows preserve at and expires. A failed
+  answer degrades the card. A passing answer leaves overall health unknown.
+  Comparisons stay disabled until compatible history is available.
 - Withdraw counts at expiry or Central day rollover. A fresh zero passes
   only the unit check. A positive count degrades the system. Service,
   application and backup evidence are still missing. No seven-system
@@ -568,7 +609,7 @@ PYTHONPATH=. python3 -B tests/health_daily_preview.py --example zero
 ```
 
 For both checks use an offline Ansible Core environment with PyYAML and
-replace zero with availability. The fixture uses synthetic callbacks and
+replace zero with availability. Use dns for the three-check Edge example. The fixture uses synthetic callbacks and
 isolated storage without launching a play. Other cases are empty, problem,
 mixed, partial, failed and stale. The partial
 case exercises three current measurements, one expired measurement and

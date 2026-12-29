@@ -68,6 +68,33 @@ def connection(root, key, issued, outcome):
         return health_consumer.consume(state, token, execution_rc=rc)
 
 
+def fictional_dns(root, issued):
+    """Fictional authoritative reply. No network or live configuration."""
+    from scripts import health_dns as dns
+    from scripts.health_callbacks import abbey_units as plugin
+
+    key = store.EDGE
+    state = store.slot(root, key, store.DNS)
+    state.mkdir(mode=0o700)
+    guard = state/"observe"
+    guard.mkdir(mode=0o700)
+    with patch.object(dns, "HOST", f"fixture-{key}"), patch.object(dns, "endpoint", return_value=("192.0.2.1", 53)), \
+            store.locked(root), store.locked(guard), patch.object(store, "now_ms", return_value=issued), \
+            patch.object(plugin, "now_ms", return_value=issued+1), \
+            patch.object(health_consumer, "now_ms", return_value=issued+30):
+        token = store.prepare(state)
+        batch = plugin.Handoff(state, run=token.run)
+        ident = dns.transaction(token)
+        packet = ident.to_bytes(2, "big") + bytes.fromhex("84000001000100000000") + dns.QUESTION
+        packet += bytes.fromhex("c00c000100010000003c0004c0000201")
+        event = dns.Exchange(token.run, ident, dns.endpoint(), packet, issued+10, 0.01)
+        batch.accept_dns(event, token)
+        batch.finish(issued+20)
+        health_consumer.consume(state, token, execution_rc=0, exchange=event)
+    with patch.object(dns, "HOST", f"fixture-{key}"), patch.object(dns, "endpoint", return_value=event.peer):
+        return health_verified.current(state, include_expired=True)
+
+
 def fictional(key, issued, value, now, rc=0):
     with fixture_store([key]) as root, patch.object(health_verified, "now_ms", return_value=now):
         attempt(root, key, issued, value, rc)
@@ -76,7 +103,7 @@ def fictional(key, issued, value, now, rc=0):
 
 def example(case, now):
     keys = list(health_daily.roster()[0])
-    counts = {"availability": [0, 0, 0, None, None, 2, 0], "empty": [], "zero": [0], "problem": [3], "failed": [0], "stale": [0],
+    counts = {"dns": [0, 0, 0, 0, None, 2, 0], "availability": [0, 0, 0, None, None, 2, 0], "empty": [], "zero": [0], "problem": [3], "failed": [0], "stale": [0],
               "mixed": [0, 3, 0], "partial": [0, 2, None, 0, None, 0, None], "complete": [0]*7}[case]
     with fixture_store(keys) as root, patch.object(health_verified, "now_ms", return_value=now):
         for index, count in enumerate(counts):
@@ -87,19 +114,20 @@ def example(case, now):
             attempt(root, keys[index], now-age, count, int(case == "failed"))
         results = health_verified.retained(root, keys)
         availability = None
-        if case == "availability":
+        if case in ("availability", "dns"):
             for index, key in enumerate(keys):
                 if index == 4:
                     continue
                 age = store.FRESH_MS if index == 6 else (index+1)*60000
-                connection(root, key, now-age, "unreachable" if index == 3 else "ok")
+                connection(root, key, now-age, "unreachable" if index == 3 and case != "dns" else "ok")
             availability = health_verified.retained(root, keys, store.AVAIL)
-    return health_daily._assemble(results, now, development=True, availability=availability)
+        dns = fictional_dns(root, now-30000) if case == "dns" else None
+    return health_daily._assemble(results, now, development=True, availability=availability, dns=dns)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Create a fictional seven-system development preview")
     parser.add_argument("--example", required=True,
-                        choices=["availability", "empty", "zero", "problem", "mixed", "partial", "failed", "stale"])
+                        choices=["dns", "availability", "empty", "zero", "problem", "mixed", "partial", "failed", "stale"])
     DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
     store.publish(DIRECTORY, example(parser.parse_args().example, store.now_ms()), "seven.json")

@@ -1,7 +1,7 @@
 # Scoped Abbey Health observation
 
 Use the Abbey Root toolkit on the approved Rocky controller. This command
-performs one read-only failed-unit or availability observation. It does not schedule checks,
+performs one scoped read-only observation. It does not schedule checks,
 publish household data or authorize a live trial. Phase 3F validation used
 fictional inputs only. Phase 3G completed one separately authorized trial.
 The earlier Phase 3E operator trial used a manual launcher.
@@ -63,6 +63,31 @@ only to Rocky. An unreachable result leaves network, authentication and
 power state unresolved. A collection failure provides no successful response.
 Both exit nonzero. See [availability evidence](../architecture/HEALTH_SNAPSHOT.md#independent-availability).
 
+## Edge DNS selection
+
+On Rocky, verify the reviewed checkout, trusted clock, unprivileged account,
+enrollment and inventory agreement. Record existing evidence checksums.
+Use this preflight without a separate resolver test.
+
+~~~sh
+abbey health observe --host edge01 --check dns --preflight-only
+~~~
+
+The [DNS contract](../architecture/HEALTH_SNAPSHOT.md#authoritative-edge-dns)
+uses a local socket capability check without sending a packet. It bypasses
+remote task execution and uses the existing callback and protected consumer.
+After separate approval and successful preflight, run exactly once.
+
+~~~sh
+abbey health observe --host edge01 --check dns
+~~~
+
+Only Healthy exits zero for a live DNS observation. A verified failed answer
+is useful functional evidence. An unreachable diagnostic supplies no answer.
+On error inspect the selected protected slot without retrying. Confirm other
+checksums and the independent deadline. Never alter records or restart DNS
+as part of observation.
+
 ## Separately authorized operation
 
 Only after explicit approval for one invocation and a successful preflight,
@@ -84,7 +109,7 @@ count says nothing about unrelated services or overall host health.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Preflight succeeded, or the observation was verified. A nonzero failed-unit count requires attention even with this exit. |
+| 0 | Preflight succeeded, or the observation was verified (DNS must be healthy). A nonzero failed-unit count requires attention even with this exit. |
 | 1 | Scope, configuration, lock, collection, publication or verification failure. Never infer zero. |
 | 2 | Invalid command syntax, unsupported check or missing or repeated required options. |
 | 130 | Operator interruption or a subprocess exceeding its 60-second limit. |

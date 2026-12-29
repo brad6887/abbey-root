@@ -21,16 +21,23 @@ FRESH_MS = 4 * 3600 * 1000
 ENROLLMENT = Path(__file__).resolve().parents[1]/"config/health.yml"
 CHECK = "failed-units"
 AVAIL = "availability"
-CHECKS = (CHECK, AVAIL)
+DNS = "dns"
+EDGE = "h0004"
+DNS_SOURCE = "controller/authoritative-a"
+CHECKS = (CHECK, AVAIL, DNS)
 PING_SOURCE = "health-availability/abbey_availability"
 
 
 def check_of(directory):
+    if directory.name == f"v1-{EDGE}-{DNS}":
+        return DNS
     return AVAIL if re.fullmatch(r"v1-h[0-9]{4}-availability", directory.name) else CHECK
 
 
 def result_file(check):
     require(check in CHECKS)
+    if check == DNS:
+        return "dns.json"
     return "availability.json" if check == AVAIL else "units.json"
 
 
@@ -61,6 +68,7 @@ def slot(root, system, check=CHECK):
 
 def _slot_name(system, check=CHECK):
     require(type(system) is str and re.fullmatch(r"h[0-9]{4}", system) and check in CHECKS)
+    require(check != DNS or system == EDGE)
     return f"v1-{system}-{check}"
 
 
@@ -123,7 +131,7 @@ def scope_info(directory):
         check_directory(directory.parent)
         check_directory(directory)
         scope = {name: spec for name, spec in enrollment().items()
-                 if _slot_name(spec["id"], check_of(directory)) == directory.name}
+                 if f'v1-{spec["id"]}-{check_of(directory)}' == directory.name}
         require(len(scope) == 1)
     else:
         # Original single-directory callback and offline fixtures.
@@ -133,6 +141,10 @@ def scope_info(directory):
     if check_of(directory) == AVAIL:
         report.update(check=AVAIL, source=PING_SOURCE)
         raw = b"availability\0" + raw
+    if check_of(directory) == DNS:
+        from scripts.health_dns import binding
+        report.update(check=DNS, source=DNS_SOURCE)
+        raw = binding(scope) + raw
     return scope, report, hashlib.sha256(raw).hexdigest()
 
 

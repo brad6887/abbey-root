@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 from scripts import health_verified
-from scripts.health_evidence import AVAIL, CHECK, FRESH_MS, enrollment, now_ms
+from scripts.health_evidence import AVAIL, CHECK, DNS, EDGE, FRESH_MS, enrollment, now_ms
 from scripts.health_snapshot import require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,7 +14,7 @@ ROSTER = (
     ("ubuntu-dev01", "h0001", "dev"),
     ("ai-worker01", "h0002", "ai"),
     ("rocky-ansible01", "h0003", "automation"),
-    ("edge01", "h0004", "edge"),
+    ("edge01", EDGE, "edge"),
     ("sensor01", "h0005", "sensor"),
     ("sites01", "h0006", "sites"),
     ("glass-onion", "h0007", "display"),
@@ -33,7 +33,7 @@ def roster():
     return {key: alias for _, key, alias in ROSTER}, {spec["id"] for spec in enrolled.values()}
 
 
-def _assemble(results, created, *, development=False, availability=None):
+def _assemble(results, created, *, development=False, availability=None, dns=None):
     aliases, allowed = roster()
     rows = {alias: {"status": "missing"} for alias in aliases.values()}
     runs, seen = set(), set()
@@ -60,13 +60,16 @@ def _assemble(results, created, *, development=False, availability=None):
                        if created < expires else dict(status="stale", at=at))
     day = dict(created=created, cohort=1, definition=1, systems=rows)
     if availability is not None:
-        day.update(definition=2, availability=_connections(availability, aliases, allowed, runs, created))
+        day.update(definition=2, availability=_timed(availability, aliases, allowed, runs, created, AVAIL))
+    if dns is not None:
+        require(availability is not None and aliases[EDGE] == "edge")
+        day.update(definition=3, edgeDns=_timed([dns], aliases, allowed, runs, created, DNS)["edge"])
     report = dict(schema=3, source="development" if development else "verified-handoff", today=day)
     require(len(json.dumps(report, separators=(",", ":")).encode()) <= 4096)
     return report
 
 
-def _connections(results, aliases, allowed, runs, created):
+def _timed(results, aliases, allowed, runs, created, check):
     rows = {alias: {"status": "missing"} for alias in aliases.values()}
     for result in results:
         status = result["status"]
@@ -76,7 +79,7 @@ def _connections(results, aliases, allowed, runs, created):
         require(status in fields)
         item = result[fields[status]]
         key = item["system"]
-        require(key in allowed and item["check"] == AVAIL)
+        require(key in allowed and item["check"] == check and (check != DNS or key == EDGE))
         alias = aliases[key]
         require(rows[alias]["status"] == "missing")
         event = item["at"] if status == "stale" else item["received"]
@@ -87,12 +90,19 @@ def _connections(results, aliases, allowed, runs, created):
         require(item["run"] not in runs and item["issued"] <= event <= item["verified"] <= created)
         runs.add(item["run"])
         if status == "verified":
-            require(item["complete"] is True and item["value"] == "pong" and item["at"] == event)
-            value = "local" if alias == "automation" else "reachable"
+            require(item["complete"] is True and item["at"] == event)
+            if check == DNS:
+                value = item["value"]
+                require(value in ("healthy", "failed"))
+            else:
+                require(item["value"] == "pong")
+                value = "local" if alias == "automation" else "reachable"
         else:
             require(item["complete"] is False and item["at"] is None)
             value = item["value"]
             require(value in ("unreachable", "collection_failed"))
+            if check == DNS:
+                require(value == "unreachable")
             if alias == "automation":
                 value = "collection_failed"
         expires = item["issued"] + FRESH_MS
@@ -106,4 +116,9 @@ def assemble(directory):
     _, allowed = roster()
     results = health_verified.retained(directory, sorted(allowed))
     availability = health_verified.retained(directory, sorted(allowed), AVAIL)
-    return _assemble(results, now_ms(), availability=availability)
+    dns = {"status": "missing"}
+    if EDGE in allowed:
+        retained = health_verified.retained(directory, [EDGE], DNS)
+        if retained:
+            dns, = retained
+    return _assemble(results, now_ms(), availability=availability, dns=dns)

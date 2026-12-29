@@ -1,6 +1,6 @@
 """Verify scoped evidence against a caller-held expectation after execution."""
 from scripts.health_evidence import Expectation, FRESH_MS, locked, now_ms, read_private
-from scripts.health_evidence import AVAIL, PING_SOURCE, check_of, result_file
+from scripts.health_evidence import AVAIL, CHECK, DNS, DNS_SOURCE, PING_SOURCE, check_of, result_file
 from scripts.health_snapshot import normalize, require
 from scripts.health_units import SOURCE
 from scripts.health_verified import preserve
@@ -51,13 +51,15 @@ def validate_ping(row, start, generated):
         require(row.keys() == {"status", "received"})
 
 
-def validate_report(report, token, start, now):
+def validate_report(report, token, start, now, exchange=None):
     require(type(report) is dict and report.keys() == {
         "schema", "source", "check", "run", "started", "generated",
         "expected", "records", "complete", "status"})
     require(type(report["schema"]) is int and report["schema"] == 1)
     ping = token.check == AVAIL
     source, check = (PING_SOURCE, AVAIL) if ping else (SOURCE, "units")
+    if token.check == DNS:
+        source, check = DNS_SOURCE, DNS
     require(report["source"] == source and report["check"] == check)
     require(report["run"] == token.run and timestamp(report["started"]) == start)
     require(report["expected"] == list(token.expected))
@@ -66,7 +68,14 @@ def validate_report(report, token, start, now):
     rows = report["records"]
     require(type(rows) is dict and sorted(rows) == list(token.expected))
     for row in rows.values():
-        (validate_ping if ping else validate_record)(row, start, generated)
+        if token.check == DNS:
+            from scripts.health_dns import project
+            require(type(row) is dict and row == project(exchange, token))
+            require(start <= timestamp(row.get("received")) <= generated)
+            if row.get("status") == "observed":
+                require(timestamp(row.get("at")) == row["received"])
+        else:
+            (validate_ping if ping else validate_record)(row, start, generated)
     complete = all(r["status"] == "observed" for r in rows.values())
     uncertain = any(r.get("before_start") for r in rows.values())
     status = "partial" if not complete else "clock_uncertain" if uncertain else "completed"
@@ -80,7 +89,7 @@ def validate_report(report, token, start, now):
     return {"status": "verified", "records": rows}
 
 
-def consume(directory, token, *, execution_rc=None):
+def consume(directory, token, *, execution_rc=None, exchange=None):
     """Read-only by default. Only the launcher supplies its actual child exit status."""
     if not isinstance(token, Expectation):
         return {"status": "missing"}
@@ -112,10 +121,10 @@ def consume(directory, token, *, execution_rc=None):
             require(intent == read_private(directory, "intent.json"))
             if type(report) is dict and report.get("run") != token.run:
                 return {"status": "interrupted"}
-            result = validate_report(report, token, start, now)
+            result = validate_report(report, token, start, now, exchange)
             expected_rc = 0
-            if token.check == AVAIL and result["status"] == "partial" and execution_rc is not None:
-                # Only accept terminal, matching Ansible exit codes for negative evidence.
+            if token.check in (AVAIL, DNS) and result["status"] == "partial" and execution_rc is not None:
+                # Only accept terminal, matching outcomes for negative evidence.
                 outcome, = result["checks"].values()
                 expected_rc = {"unreachable": 4, "collection_failed": 2}.get(outcome)
                 if expected_rc is None:
@@ -142,7 +151,7 @@ def synthetic_day(directory, token, mapping):
     """Fixture-only v2 projection. Never fill in host, service or backup health."""
     result = consume(directory, token)
     observations = []
-    if result["status"] == "verified" and token.check != AVAIL:
+    if result["status"] == "verified" and token.check == CHECK:
         require(sorted(mapping) == list(token.expected))
         observations = [dict(system=mapping[key], check="units", at=row["at"], value=row["value"])
                         for key, row in result["records"].items()]

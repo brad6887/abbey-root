@@ -456,15 +456,15 @@ Verify one scoped read-only observation on the Rocky controller.
 **Usage**
 
 ```text
-abbey health observe --host HOST --check {failed-units,availability} [--preflight-only]
+abbey health observe --host HOST --check {failed-units,availability,dns} [--preflight-only]
 ```
 
 **Subcommands**
 
-- `observe` - Validate one enrolled target and independently verify a failed-unit count or availability response.
-  - `abbey health observe --host HOST --check {failed-units,availability} [--preflight-only]`
+- `observe` - Validate one enrolled target and verify failed units, availability or the approved Edge DNS answer.
+  - `abbey health observe --host HOST --check {failed-units,availability,dns} [--preflight-only]`
   - `--host` - One enrolled inventory alias. Groups and patterns are rejected.
-  - `--check` - Choose exactly one of failed-units or availability.
+  - `--check` - Choose failed-units, availability or dns (Edge only).
   - `--preflight-only` - Validate local scope and prerequisites without contacting the target.
 
 **Examples**

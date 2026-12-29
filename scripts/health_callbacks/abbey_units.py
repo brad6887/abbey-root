@@ -6,7 +6,7 @@ from pathlib import Path
 from ansible.plugins.callback import CallbackBase
 
 from scripts.health_snapshot import require
-from scripts.health_evidence import AVAIL, CHECK, check_of, result_file
+from scripts.health_evidence import AVAIL, CHECK, DNS, check_of, result_file
 from scripts.health_units import MAX_BYTES, convert
 from scripts.health_evidence import claim, locked, now_ms, publish, read_private, slot
 
@@ -17,13 +17,13 @@ FIELDS = ("cmd", "end", "rc", "stdout", "stdout_lines", "stderr", "stderr_lines"
 
 
 class Handoff:
-    def __init__(self, directory):
+    def __init__(self, directory, *, run=None):
         self.directory = directory
         self.check = check_of(directory)
         with locked(directory):
             self.started = now_ms()
             self.intent, self.expected, self.report = claim(
-                directory, os.environ.get("ABBEY_HEALTH_RUN"), self.started)
+                directory, run if run is not None else os.environ.get("ABBEY_HEALTH_RUN"), self.started)
             self.run = self.intent["run"]
             self.expected_ids = self.intent["expected"]
             self.marker = dict(schema=1, run=self.run, started=self.started,
@@ -32,7 +32,16 @@ class Handoff:
         self.remaining = MAX_BYTES
         self.seen = set()
 
+    def accept_dns(self, exchange, token):
+        from scripts.health_dns import HOST, project
+        require(self.check == DNS and self.run == token.run and list(self.expected) == [HOST])
+        key = self.expected[HOST]["id"]
+        require(self.report["records"][key]["status"] == "absent")
+        require(self.started <= exchange.received)
+        self.report["records"][key] = project(exchange, token)
+
     def accept(self, host, kind, raw, received):
+        require(self.check != DNS)
         require(host in self.expected and isinstance(raw, dict))
         spec = self.expected[host]
         key = spec["id"]
@@ -121,6 +130,7 @@ class CallbackModule(CallbackBase):
         self.started = self.collecting = False
         try:
             check = os.environ.get("ABBEY_HEALTH_CHECK", CHECK)
+            require(check in (CHECK, AVAIL))
             approved = PLAYBOOK.with_name("health-availability.yml") if check == AVAIL else PLAYBOOK
             if Path(playbook._file_name).resolve() == approved:
                 root = Path.home() / ".local/state/abbey-health"

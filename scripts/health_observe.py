@@ -15,7 +15,7 @@ import tempfile
 import yaml
 
 from scripts.health_consumer import consume
-from scripts.health_evidence import AVAIL, CHECK, CHECKS, load_mapping
+from scripts.health_evidence import AVAIL, CHECK, CHECKS, DNS, EDGE, load_mapping, now_ms
 from scripts.health_verified import withdraw
 from scripts.health_evidence import check_directory, enrollment, locked, prepare, scope_info, slot
 from scripts.health_units import COMMAND, convert
@@ -95,7 +95,7 @@ def select(host):
 
 
 def play_for(check):
-    ensure(check in CHECKS, "Check rejected")
+    ensure(check in (CHECK, AVAIL), "Check rejected")
     return PLAY.with_name("health-availability.yml") if check == AVAIL else PLAY
 
 
@@ -216,9 +216,49 @@ def summary(result, rc, check=CHECK, local=False):
     return 1
 
 
+def observe_dns(connection, state, scope, dry):
+    from scripts import health_dns
+    from scripts.health_callbacks.abbey_units import Handoff
+
+    ensure(os.geteuid() != 0 and health_dns.endpoint()[0] == connection["ansible_host"],
+           "DNS inventory or account rejected")
+    ensure(scope_info(state)[0] == scope, "Conflicting protected scope")
+    if dry:
+        # Check local socket capability without connecting or sending.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM):
+            pass
+        print("Preflight passed. No observation attempted.")
+        return 0
+    token = prepare(state, selected=scope)
+    ensure(token.check == DNS and token.expected == (EDGE,), "Execution scope changed")
+    batch = Handoff(state, run=token.run)
+    try:
+        exchange = health_dns.probe(token, connection["ansible_host"])
+        batch.accept_dns(exchange, token)
+    except (OSError, ValueError):
+        print("Execution: Unverified\nResult: DNS collection failure")
+        return 1
+    batch.finish(now_ms())
+    rc = 4 if exchange.timeout or exchange.elapsed > health_dns.TIMEOUT else 0
+    result = consume(state, token, execution_rc=rc, exchange=exchange)
+    if result["status"] == "verified":
+        healthy = result["records"][EDGE]["value"] == "healthy"
+        print("Execution: Verified\nCoverage: Complete\nEvidence: Current")
+        print("Result: Healthy" if healthy else "Result: Failed authoritative answer")
+        return 0 if healthy else 1
+    if result["status"] == "diagnostic":
+        print("Execution: Verified attempt\nResult: Unreachable from controller")
+    else:
+        print("Execution: Unverified\nResult: DNS collection failure")
+    return 1
+
+
 def observe(host, dry, check=CHECK):
     ensure(socket.gethostname().split(".")[0] == CONTROLLER, "Approved Rocky controller required")
     scope, connection = select(host)
+    if check == DNS:
+        from scripts.health_dns import HOST
+        ensure(host == HOST and scope[host]["id"] == EDGE, "DNS target rejected")
     root = Path.home()/".local/state/abbey-health"
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     system = scope[host]["id"]
@@ -231,6 +271,8 @@ def observe(host, dry, check=CHECK):
     with locked(root), locked(guard), tempfile.TemporaryDirectory(dir=guard) as tmp:
         if not dry:
             withdraw(state)
+        if check == DNS:
+            return observe_dns(connection, state, scope, dry)
         play = play_for(check)
         before = play.read_bytes()
         cmd, env = preflight(Path(tmp), host, connection, check)
