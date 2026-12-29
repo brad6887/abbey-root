@@ -20,16 +20,33 @@ from scripts.health_units import convert, invalid_number, unique
 FRESH_MS = 4 * 3600 * 1000
 ENROLLMENT = Path(__file__).resolve().parents[1]/"config/health.yml"
 CHECK = "failed-units"
+AVAIL = "availability"
+CHECKS = (CHECK, AVAIL)
+PING_SOURCE = "health-availability/abbey_availability"
 
 
-class _EnrollmentLoader(yaml.SafeLoader):
+def check_of(directory):
+    return AVAIL if re.fullmatch(r"v1-h[0-9]{4}-availability", directory.name) else CHECK
+
+
+def result_file(check):
+    require(check in CHECKS)
+    return "availability.json" if check == AVAIL else "units.json"
+
+
+class _UniqueLoader(yaml.SafeLoader):
     def construct_mapping(self, node, deep=False):
         return unique(self.construct_pairs(node, deep=deep))
 
 
+def load_mapping(path):
+    """Reject duplicate keys in approved task and inventory inputs."""
+    return yaml.load(path.read_text(), Loader=_UniqueLoader)
+
+
 def enrollment():
     """Validate all enrolled identities together, including ID uniqueness."""
-    allowed = yaml.load(ENROLLMENT.read_text(), Loader=_EnrollmentLoader)
+    allowed = load_mapping(ENROLLMENT)
     require(type(allowed) is dict)
     if allowed:
         convert(json.dumps(dict(expected=allowed, results=[])).encode())
@@ -43,7 +60,7 @@ def slot(root, system, check=CHECK):
 
 
 def _slot_name(system, check=CHECK):
-    require(type(system) is str and re.fullmatch(r"h[0-9]{4}", system) and check == CHECK)
+    require(type(system) is str and re.fullmatch(r"h[0-9]{4}", system) and check in CHECKS)
     return f"v1-{system}-{check}"
 
 
@@ -106,13 +123,17 @@ def scope_info(directory):
         check_directory(directory.parent)
         check_directory(directory)
         scope = {name: spec for name, spec in enrollment().items()
-                 if _slot_name(spec["id"]) == directory.name}
+                 if _slot_name(spec["id"], check_of(directory)) == directory.name}
         require(len(scope) == 1)
     else:
         # Original single-directory callback and offline fixtures.
         scope = read_private(directory, "expected.json")
     raw = json.dumps({"expected": scope, "results": []}, sort_keys=True).encode()
-    return scope, json.loads(convert(raw)), hashlib.sha256(raw).hexdigest()
+    report = json.loads(convert(raw))
+    if check_of(directory) == AVAIL:
+        report.update(check=AVAIL, source=PING_SOURCE)
+        raw = b"availability\0" + raw
+    return scope, report, hashlib.sha256(raw).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -121,6 +142,7 @@ class Expectation:
     issued: int
     expected: tuple
     scope: str
+    check: str = CHECK
 
     def intent(self, state):
         return dict(schema=1, run=self.run, issued=self.issued, expected=list(self.expected),
@@ -133,7 +155,7 @@ def prepare(directory, *, selected=None):
         scope, report, digest = scope_info(directory)
         if selected is not None:
             require(scope == selected)
-        token = Expectation(str(uuid.uuid4()), now_ms(), tuple(sorted(report["records"])), digest)
+        token = Expectation(str(uuid.uuid4()), now_ms(), tuple(sorted(report["records"])), digest, check_of(directory))
         try:
             previous = read_private(directory, "intent.json")
         except FileNotFoundError:
@@ -151,7 +173,7 @@ def claim(directory, run, started):
     require(type(run) is str and str(uuid.UUID(run, version=4)) == run)
     issued = intent.get("issued")
     require(type(issued) is int and 0 < issued <= started < issued + FRESH_MS)
-    token = Expectation(run, issued, tuple(sorted(report["records"])), digest)
+    token = Expectation(run, issued, tuple(sorted(report["records"])), digest, check_of(directory))
     require(intent == token.intent("pending"))
     claimed = token.intent("claimed")
     publish(directory, claimed, "intent.json")

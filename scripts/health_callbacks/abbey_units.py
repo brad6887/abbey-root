@@ -1,4 +1,4 @@
-"""Explicitly enabled aggregate callback for the existing lab play only."""
+"""Explicitly enabled aggregate callback for the approved health tasks."""
 import json
 import os
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 from ansible.plugins.callback import CallbackBase
 
 from scripts.health_snapshot import require
+from scripts.health_evidence import AVAIL, CHECK, check_of, result_file
 from scripts.health_units import MAX_BYTES, convert
 from scripts.health_evidence import claim, locked, now_ms, publish, read_private, slot
 
@@ -18,6 +19,7 @@ FIELDS = ("cmd", "end", "rc", "stdout", "stdout_lines", "stderr", "stderr_lines"
 class Handoff:
     def __init__(self, directory):
         self.directory = directory
+        self.check = check_of(directory)
         with locked(directory):
             self.started = now_ms()
             self.intent, self.expected, self.report = claim(
@@ -36,6 +38,19 @@ class Handoff:
         key = spec["id"]
         require(self.report["records"][key]["status"] == "absent")
         require(type(received) is int and self.started <= received < 2**53)
+        if self.check == AVAIL:
+            # Receipt is the first trusted time for a response. Ping has no target clock.
+            require(kind in ("ok", "failed", "skipped", "unreachable"))
+            for flag in ("failed", "skipped", "unreachable"):
+                require(raw.get(flag, kind == flag) is (kind == flag))
+            if kind == "ok":
+                require(raw.get("ping") == "pong" and raw.get("changed") is False)
+                row = dict(status="observed", at=received, value="pong")
+            else:
+                require("ping" not in raw)
+                row = dict(status="collection_failed" if kind == "failed" else kind)
+            self.report["records"][key] = dict(row, received=received)
+            return
         # TaskResult.clean_copy can remove failed and skipped. The callback
         # method supplies that evidence even when the command payload lacks it.
         result = {k: raw[k] for k in FIELDS if k in raw}
@@ -81,7 +96,7 @@ class Handoff:
             publish(self.directory, dict(self.report, schema=1, run=self.run,
                                          started=self.started, generated=generated,
                                          expected=self.expected_ids, status=status,
-                                         complete=complete))
+                                         complete=complete), result_file(self.check))
 
 
 class CallbackModule(CallbackBase):
@@ -98,21 +113,28 @@ class CallbackModule(CallbackBase):
 
     def reject(self):
         self.batch = None
-        self._display.warning("Abbey failed-unit export rejected. No new evidence.")
+        label = "availability" if os.environ.get("ABBEY_HEALTH_CHECK") == AVAIL else "failed-unit"
+        self._display.warning(f"Abbey {label} export rejected. No new evidence.")
 
     def v2_playbook_on_start(self, playbook):
         self.batch = None
         self.started = self.collecting = False
         try:
-            if Path(playbook._file_name).resolve() == PLAYBOOK:
+            check = os.environ.get("ABBEY_HEALTH_CHECK", CHECK)
+            approved = PLAYBOOK.with_name("health-availability.yml") if check == AVAIL else PLAYBOOK
+            if Path(playbook._file_name).resolve() == approved:
                 root = Path.home() / ".local/state/abbey-health"
                 system = os.environ.get("ABBEY_HEALTH_SYSTEM")
-                self.batch = Handoff(root if system is None else slot(root, system))
+                require(system is not None or check == CHECK)
+                self.batch = Handoff(root if system is None else slot(root, system, check))
         except Exception:
             self.reject()
 
     def v2_playbook_on_play_start(self, play):
-        if self.batch is not None and not self.started and play.name != "Check Abbey Root lab health":
+        if self.batch is not None and self.batch.check == AVAIL:
+            if self.started or play.name != "Verify Abbey controller communication":
+                self.reject()
+        elif self.batch is not None and not self.started and play.name != "Check Abbey Root lab health":
             self.reject()
         self.collecting = not self.started and self.batch is not None
         self.started = True
@@ -126,7 +148,11 @@ class CallbackModule(CallbackBase):
             host = result._host.get_name()
             key = self.batch.expected[host]["id"]
             self.batch.seen.add(key)
-            if task.register == REGISTER:
+            if self.batch.check == AVAIL:
+                require(task.register == "abbey_availability" and task.action == "ansible.builtin.ping"
+                        and task.name == "Verify authenticated response")
+                self.batch.accept(host, kind, result._result, received)
+            elif task.register == REGISTER:
                 require(task.action in ("command", "ansible.builtin.command"))
                 require(task.name == "Read failed systemd units")
                 self.batch.accept(host, kind, result._result, received)

@@ -331,7 +331,7 @@ require separate commissioning.
 
 The [operator](../../scripts/health_observe.py) supplies the completed Ansible
 child's exit status to the Phase 3D consumer. Default reads remain read-only.
-Only exit zero and a verified single-member result allow publication inside
+Only exit zero and a verified single-member result allow a positive claim inside
 the same evidence lock, before the original expectation is discarded.
 The trusted controller account owns the evidence. The callback cannot
 authorize a report by writing a successful result alone.
@@ -379,20 +379,57 @@ This assumes trusted parent directories, local storage and cooperating
 writers. A hostile owner or wholesale rollback of private state is outside
 this trust boundary. A copied file has no independent authenticity.
 
+### Independent availability
+
+The [single ping play](../../ansible/playbooks/health-availability.yml)
+requires the registered built-in module, default arguments and an unchanged
+pong response. A remote success establishes authenticated module execution
+through strict SSH at that instant. Rocky uses its approved local account
+and hostname. Neither establishes service health, power state or uptime.
+
+The availability scope digest prefixes the canonical scope bytes with ASCII
+availability and a NUL byte. The caller holds the selected check in memory.
+The callback claims its intent once. The consumer requires source
+health-availability/abbey_availability, check availability, matching execution
+and system, ordered controller times and the actual child exit code.
+
+| Callback and exit | Protected value | Interpretation |
+| --- | --- | --- |
+| OK, unchanged pong, 0 | pong | Reachable or local check passed |
+| Unreachable, 4 | unreachable | Communication did not complete |
+| Failed module, 2 | collection_failed | Collection failure |
+| Skipped, malformed, missing, interrupted or inconsistent | No handoff | Unknown |
+
+Both negative results are verified attempts. The CLI exits nonzero.
+Stock SSH events lack a trustworthy authentication subtype here. Refusal,
+timeout, credential rejection and host-key mismatch can all yield unreachable.
+Never interpret diagnostic strings. Reserve authentication_failed for a
+reviewed structured source. A local transport failure displays as collection failure.
+
+Availability verified.json uses private schema 2 with the fields in schema 1
+plus received. Check is availability. Value is the closed outcome above.
+Only pong has complete true and at equal to received. Ping has no target
+completion timestamp, so first controller receipt dates the measurement.
+Diagnostics have complete false and null at. Their received time dates the
+attempt. Require issued ≤ started ≤ received ≤ generated ≤ verified. Expire
+at issued plus four hours. The reader returns a verified observation or a
+separate diagnostic attempt, then only stale metadata.
+
 ### Multi-system verified retention
 
 The controller root is `~/.local/state/abbey-health`. Each approved pair
 has one directory named `v1-<system>-<check>`, for example
 `v1-h0001-failed-units`. The path version and record schema are independent.
-Only failed-units is accepted. The [storage helpers](../../scripts/health_evidence.py)
-derive paths from validated opaque IDs and the fixed check. Report membership
+The allowlist contains failed-units and availability. The [storage helpers](../../scripts/health_evidence.py)
+derive paths from validated opaque IDs and the selected check. Report membership
 cannot authorize a launch.
 
 - The operator locks the root to serialize launches, then locks the selected
   directory’s observe guard. Readers take that guard and the short evidence
   lock for each key independently. A busy key withholds its own value.
   The assembled report is a set of individually timed reads.
-- Each directory owns intent.json, run.json, units.json and verified.json.
+- Each directory owns intent.json, run.json, verified.json and one result
+  file (units.json or availability.json).
   The launcher passes the opaque ID to the callback via ABBEY_HEALTH_SYSTEM.
   Selection, preparation, callback claim, promotion and later reads use the
   same single enrollment entry from [health.yml](../../config/health.yml).
@@ -402,9 +439,9 @@ cannot authorize a launch.
 - Under the key lock, withdrawal removes the old intent before the old
   verified file. Even an interruption between those operations prevents
   reuse. Only the existing consumer with the original in-memory expectation
-  and successful child exit can promote a replacement. Other keys remain
+  and matching child exit can promote a replacement. Other keys remain
   untouched. Empty, partial and interrupted attempts cannot supply a count.
-- `health_verified.retained(root, systems)` visits explicitly selected
+- `health_verified.retained(root, systems, check)` visits explicitly selected
   enrollment IDs, never directory listings. It delegates every decision to
   the existing protected reader. Stale results expose only the system ID
   and original measurement time. Recheck expiry at assembly and display.
@@ -492,20 +529,26 @@ Opting into expired metadata retains only the opaque ID and measurement
 time for stale results. Missing, busy or invalid reads contribute no values.
 Reassemble after withdrawal. Discard any previous report on error.
 Execution identity and verification time stay in private evidence. Reject
-duplicate systems, repeated execution IDs and out-of-scope measurements.
+duplicate system/check pairs, repeated execution IDs and out-of-scope measurements.
 
 Compact JSON is limited to 4096 bytes. Schema 3 distinguishes the local
 `verified-handoff` source from `development`. The preview rejects controller
 data. A source label never authenticates a file. The v2 simulation is separate.
 
-- `today` contains created (Unix ms), cohort 1, definition 1 and systems.
+- `today` contains created (Unix ms), cohort 1, definition and systems.
   Definition 1 covers failed systemd units only. Every public alias occurs
   exactly once. A missing row carries only status. A stale row adds at.
   A verified row adds at, value (0–9999) and expires from the Phase 3H
   deadline. Never use report creation time as measurement time.
+- Definition 2 keeps those systems rows and adds availability keyed by the
+  same seven aliases. Missing and stale use the same shapes. Verified values
+  are reachable or local (automation only). Diagnostic rows carry status
+  diagnostic, value, at (attempt receipt time) and expires. They never count
+  as connections. Withhold expired values independently. Definition 2
+  comparisons stay disabled pending compatible two-check history.
 - Withdraw counts at expiry or Central day rollover. A fresh zero passes
-  only the unit check. A positive count degrades the system. Connection,
-  service, application and backup evidence are still missing. No seven-system
+  only the unit check. A positive count degrades the system. Service,
+  application and backup evidence are still missing. No seven-system
   report can establish overall health with this check alone.
 - The assembler emits today only. The development reader can compare an
   optional independent yesterday of identical shape. Require consecutive
@@ -524,7 +567,10 @@ On Ubuntu Dev from Abbey Root, use the following offline fixture command.
 PYTHONPATH=. python3 -B tests/health_daily_preview.py --example zero
 ```
 
-Other cases are empty, problem, mixed, partial, failed and stale. The partial
+For both checks use an offline Ansible Core environment with PyYAML and
+replace zero with availability. The fixture uses synthetic callbacks and
+isolated storage without launching a play. Other cases are empty, problem,
+mixed, partial, failed and stale. The partial
 case exercises three current measurements, one expired measurement and
 three gaps. Each example uses the verification path in a shared temporary
 store with fictional enrollment and results. Only the sanitized development report reaches the owner-private
@@ -535,5 +581,5 @@ Enable Abbey Health in Glass Onion development settings. Press Shift+D,
 select **Seven systems** under **Abbey Health simulation**, close the panel
 and open Abbey Health from the menu. The file is read once per minute.
 Regenerate the fixture after expiry for a fresh simulation. For the
-file-backed browser tests, use the zero fixture and a current v2 recovered
+file-backed browser tests, use the zero or availability fixture and a current v2 recovered
 example, with ABBEY_SEVEN_PREVIEW=1 and ABBEY_HEALTH_PREVIEW=1.

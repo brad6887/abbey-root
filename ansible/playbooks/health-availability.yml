@@ -1,0 +1,10 @@
+---
+- name: Verify Abbey controller communication
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Verify authenticated response
+      ansible.builtin.ping: {}
+      register: abbey_availability
+      tags: [health_availability]

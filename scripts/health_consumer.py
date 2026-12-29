@@ -1,5 +1,6 @@
-"""Verify failed-unit evidence against a caller-held expectation after execution."""
+"""Verify scoped evidence against a caller-held expectation after execution."""
 from scripts.health_evidence import Expectation, FRESH_MS, locked, now_ms, read_private
+from scripts.health_evidence import AVAIL, PING_SOURCE, check_of, result_file
 from scripts.health_snapshot import normalize, require
 from scripts.health_units import SOURCE
 from scripts.health_verified import preserve
@@ -35,12 +36,29 @@ def validate_record(row, start, generated):
     require(row.keys() == fields)
 
 
+def validate_ping(row, start, generated):
+    require(type(row) is dict)
+    if row.get("status") in ("absent", "missing_result"):
+        require(row.keys() == {"status"})
+        return
+    received = timestamp(row.get("received"))
+    require(start <= received <= generated)
+    if row.get("status") == "observed":
+        require(timestamp(row.get("at")) == received and row.get("value") == "pong")
+        require(row.keys() == {"status", "at", "received", "value"})
+    else:
+        require(row.get("status") in ("unreachable", "collection_failed", "skipped"))
+        require(row.keys() == {"status", "received"})
+
+
 def validate_report(report, token, start, now):
     require(type(report) is dict and report.keys() == {
         "schema", "source", "check", "run", "started", "generated",
         "expected", "records", "complete", "status"})
     require(type(report["schema"]) is int and report["schema"] == 1)
-    require(report["source"] == SOURCE and report["check"] == "units")
+    ping = token.check == AVAIL
+    source, check = (PING_SOURCE, AVAIL) if ping else (SOURCE, "units")
+    require(report["source"] == source and report["check"] == check)
     require(report["run"] == token.run and timestamp(report["started"]) == start)
     require(report["expected"] == list(token.expected))
     generated = timestamp(report["generated"])
@@ -48,7 +66,7 @@ def validate_report(report, token, start, now):
     rows = report["records"]
     require(type(rows) is dict and sorted(rows) == list(token.expected))
     for row in rows.values():
-        validate_record(row, start, generated)
+        (validate_ping if ping else validate_record)(row, start, generated)
     complete = all(r["status"] == "observed" for r in rows.values())
     uncertain = any(r.get("before_start") for r in rows.values())
     status = "partial" if not complete else "clock_uncertain" if uncertain else "completed"
@@ -68,6 +86,7 @@ def consume(directory, token, *, execution_rc=None):
         return {"status": "missing"}
     try:
         with locked(directory):
+            require(check_of(directory) == token.check)
             now = now_ms()
             require(timestamp(token.issued) <= now)
             if now - token.issued >= FRESH_MS:
@@ -88,14 +107,22 @@ def consume(directory, token, *, execution_rc=None):
             require(type(marker.get("schema")) is int and marker == dict(
                 schema=1, run=token.run, started=start, expected=list(token.expected),
                 status="collecting"))
-            report = read_private(directory, "units.json")
+            report = read_private(directory, result_file(token.check))
             require(marker == read_private(directory, "run.json"))
             require(intent == read_private(directory, "intent.json"))
             if type(report) is dict and report.get("run") != token.run:
                 return {"status": "interrupted"}
             result = validate_report(report, token, start, now)
-            if result["status"] == "verified" and execution_rc is not None:
-                if type(execution_rc) is not int or execution_rc != 0:
+            expected_rc = 0
+            if token.check == AVAIL and result["status"] == "partial" and execution_rc is not None:
+                # Only accept terminal, matching Ansible exit codes for negative evidence.
+                outcome, = result["checks"].values()
+                expected_rc = {"unreachable": 4, "collection_failed": 2}.get(outcome)
+                if expected_rc is None:
+                    return result
+                result = {"status": "diagnostic", "records": report["records"]}
+            if result["status"] in ("verified", "diagnostic") and execution_rc is not None:
+                if type(execution_rc) is not int or execution_rc != expected_rc:
                     return {"status": "execution_failed"}
                 verified = now_ms()
                 require(verified >= now)
@@ -115,7 +142,7 @@ def synthetic_day(directory, token, mapping):
     """Fixture-only v2 projection. Never fill in host, service or backup health."""
     result = consume(directory, token)
     observations = []
-    if result["status"] == "verified":
+    if result["status"] == "verified" and token.check != AVAIL:
         require(sorted(mapping) == list(token.expected))
         observations = [dict(system=mapping[key], check="units", at=row["at"], value=row["value"])
                         for key, row in result["records"].items()]

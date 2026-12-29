@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 from scripts import health_verified
-from scripts.health_evidence import CHECK, FRESH_MS, enrollment, now_ms
+from scripts.health_evidence import AVAIL, CHECK, FRESH_MS, enrollment, now_ms
 from scripts.health_snapshot import require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +33,7 @@ def roster():
     return {key: alias for _, key, alias in ROSTER}, {spec["id"] for spec in enrolled.values()}
 
 
-def _assemble(results, created, *, development=False):
+def _assemble(results, created, *, development=False, availability=None):
     aliases, allowed = roster()
     rows = {alias: {"status": "missing"} for alias in aliases.values()}
     runs, seen = set(), set()
@@ -59,13 +59,51 @@ def _assemble(results, created, *, development=False):
         rows[alias] = (dict(status="verified", at=at, value=item["value"], expires=expires)
                        if created < expires else dict(status="stale", at=at))
     day = dict(created=created, cohort=1, definition=1, systems=rows)
+    if availability is not None:
+        day.update(definition=2, availability=_connections(availability, aliases, allowed, runs, created))
     report = dict(schema=3, source="development" if development else "verified-handoff", today=day)
     require(len(json.dumps(report, separators=(",", ":")).encode()) <= 4096)
     return report
+
+
+def _connections(results, aliases, allowed, runs, created):
+    rows = {alias: {"status": "missing"} for alias in aliases.values()}
+    for result in results:
+        status = result["status"]
+        if status in ("missing", "invalid", "busy"):
+            continue
+        fields = {"stale": "expired", "verified": "observation", "diagnostic": "attempt"}
+        require(status in fields)
+        item = result[fields[status]]
+        key = item["system"]
+        require(key in allowed and item["check"] == AVAIL)
+        alias = aliases[key]
+        require(rows[alias]["status"] == "missing")
+        event = item["at"] if status == "stale" else item["received"]
+        require(0 < event <= created)
+        rows[alias] = dict(status="stale", at=event)
+        if status == "stale":
+            continue
+        require(item["run"] not in runs and item["issued"] <= event <= item["verified"] <= created)
+        runs.add(item["run"])
+        if status == "verified":
+            require(item["complete"] is True and item["value"] == "pong" and item["at"] == event)
+            value = "local" if alias == "automation" else "reachable"
+        else:
+            require(item["complete"] is False and item["at"] is None)
+            value = item["value"]
+            require(value in ("unreachable", "collection_failed"))
+            if alias == "automation":
+                value = "collection_failed"
+        expires = item["issued"] + FRESH_MS
+        if created < expires:
+            rows[alias] = dict(status=status, at=event, expires=expires, value=value)
+    return rows
 
 
 def assemble(directory):
     """Read approved enrollments only. Never discover evidence by scanning files."""
     _, allowed = roster()
     results = health_verified.retained(directory, sorted(allowed))
-    return _assemble(results, now_ms())
+    availability = health_verified.retained(directory, sorted(allowed), AVAIL)
+    return _assemble(results, now_ms(), availability=availability)

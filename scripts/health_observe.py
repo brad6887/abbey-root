@@ -15,6 +15,7 @@ import tempfile
 import yaml
 
 from scripts.health_consumer import consume
+from scripts.health_evidence import AVAIL, CHECK, CHECKS, load_mapping
 from scripts.health_verified import withdraw
 from scripts.health_evidence import check_directory, enrollment, locked, prepare, scope_info, slot
 from scripts.health_units import COMMAND, convert
@@ -39,15 +40,15 @@ def ensure(condition, reason):
 class Options(argparse.ArgumentParser):
     def error(self, message):
         self.print_usage(sys.stderr)
-        self.exit(2, "Target or check rejected. Specify one host and failed-units.\n")
+        self.exit(2, "Target or check rejected. Specify one host and one approved check.\n")
 
 
 def arguments(args):
     parser = Options(prog="abbey health", allow_abbrev=False)
     subs = parser.add_subparsers(dest="command", required=True)
-    observe = subs.add_parser("observe", allow_abbrev=False, help="Verify one failed-unit count")
+    observe = subs.add_parser("observe", allow_abbrev=False, help="Verify one approved observation")
     observe.add_argument("--host", required=True, action="append", metavar="HOST")
-    observe.add_argument("--check", required=True, action="append", choices=["failed-units"])
+    observe.add_argument("--check", required=True, action="append", choices=CHECKS)
     observe.add_argument("--preflight-only", action="store_true",
                          help="Check local prerequisites and selection without contacting the host")
     if args == ["help"]:
@@ -56,7 +57,7 @@ def arguments(args):
     opts = parser.parse_args(args)
     if len(opts.host) != 1 or len(opts.check) != 1:
         parser.error("duplicate")
-    return opts.host[0], opts.preflight_only
+    return opts.host[0], opts.preflight_only, opts.check[0]
 
 
 def select(host):
@@ -65,7 +66,7 @@ def select(host):
            host not in {"all", "ungrouped", "localhost"}, reason)
     allowed = enrollment()
     ensure(host in allowed, reason)
-    groups = yaml.safe_load((ROOT / "ansible/inventory/hosts.yml").read_text())["all"]["children"]
+    groups = load_mapping(ROOT / "ansible/inventory/hosts.yml")["all"]["children"]
     ensure(host not in groups, reason)
     # Enrollment groups can repeat an alias with no connection attributes.
     matches = [group["hosts"][host] for group in groups.values()
@@ -93,8 +94,22 @@ def select(host):
     return scope, dict(connection, ansible_python_interpreter="/usr/bin/python3")
 
 
-def check_play():
-    plays = yaml.safe_load(PLAY.read_text())
+def play_for(check):
+    ensure(check in CHECKS, "Check rejected")
+    return PLAY.with_name("health-availability.yml") if check == AVAIL else PLAY
+
+
+def check_play(check=CHECK):
+    if check == AVAIL:
+        task = {"name": "Verify authenticated response", "ansible.builtin.ping": {},
+                "register": "abbey_availability", "tags": ["health_availability"]}
+        expected = [{"name": "Verify Abbey controller communication", "hosts": "all",
+                     "gather_facts": False, "become": False, "tasks": [task]}]
+        actual = load_mapping(play_for(check))
+        ensure(json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True),
+               "Availability task rejected")
+        return task["name"], task["tags"][0], 1
+    plays = load_mapping(PLAY)
     ensure(all(set(p) == {"name", "hosts", "gather_facts", "become", "tasks"}
                and p["hosts"] == "all" and p["become"] is False for p in plays)
            and plays[0]["name"] == "Check Abbey Root lab health", "Play scope rejected")
@@ -102,6 +117,7 @@ def check_play():
     ensure(tagged == [(0, {"name": TASK, "ansible.builtin.command": {"argv": COMMAND},
                           "register": "failed_systemd_units", "tags": [TAG],
                           "changed_when": False, "failed_when": False})], "Task selection rejected")
+    return TASK, TAG, 3
 
 
 def invoke(args, env, folder):
@@ -135,8 +151,8 @@ if not (tuple(__version__.split('.')[:2]) in (('2','16'), ('2','18'))
 """
 
 
-def preflight(folder, host, connection):
-    check_play()
+def preflight(folder, host, connection, check=CHECK):
+    task, tag, plays = check_play(check)
     inventory = folder / "single.yml"
     inventory.write_text(yaml.safe_dump({"all": {"hosts": {host: connection}}}))
     cfg = folder / "isolated.cfg"
@@ -156,17 +172,30 @@ def preflight(folder, host, connection):
                          str(CALLBACKS/"abbey_units.py")], env, folder)
     ensure(not rc and not err, "Ansible configuration or callback unavailable")
     cmd = [sys.executable, "-m", "ansible.cli.playbook", "-i", str(inventory),
-           "--limit", host, "--tags", TAG, "--skip-tags", "always", str(PLAY)]
+           "--limit", host, "--tags", tag, "--skip-tags", "always", str(play_for(check))]
     rc, output, err = invoke(cmd+["--list-hosts"], env, folder)
     hosts = re.findall(r"hosts \((\d+)\):\s+(\S+)", output)
-    ensure(not rc and not err and hosts == [("1", host)]*3, "Effective target rejected")
+    ensure(not rc and not err and hosts == [("1", host)]*plays, "Effective target rejected")
     rc, output, err = invoke(cmd+["--list-tasks"], env, folder)
     tasks = [s.strip() for s in output.splitlines() if "TAGS:" in s and "play #" not in s]
-    ensure(not rc and not err and tasks == [TASK+"\tTAGS: ["+TAG+"]"], "Effective tasks rejected")
+    ensure(not rc and not err and tasks == [task+"\tTAGS: ["+tag+"]"], "Effective tasks rejected")
     return cmd, env
 
 
-def summary(result, rc):
+def summary(result, rc, check=CHECK, local=False):
+    if check == AVAIL:
+        status = result["status"]
+        if status == "verified" and rc == 0:
+            print("Execution: Verified\nCoverage: Complete\nEvidence: Current")
+            print("Result: Local check passed" if local else "Result: Reachable")
+            return 0
+        if status == "diagnostic":
+            outcome = next(iter(result["records"].values()))["status"]
+            print("Execution: Verified attempt\nResult: " + (
+                "Unreachable from controller" if outcome == "unreachable" and not local else "Collection failure"))
+        else:
+            print("Execution: Unverified\nResult: No verified availability response")
+        return 1
     status = result["status"]
     if status == "partial":
         status = next(iter(result["checks"].values()))
@@ -187,43 +216,45 @@ def summary(result, rc):
     return 1
 
 
-def observe(host, dry):
+def observe(host, dry, check=CHECK):
     ensure(socket.gethostname().split(".")[0] == CONTROLLER, "Approved Rocky controller required")
     scope, connection = select(host)
     root = Path.home()/".local/state/abbey-health"
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     system = scope[host]["id"]
-    state = slot(root, system)
+    state = slot(root, system, check)
     guard = state/"observe"
     for path in (state, guard):
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         check_directory(path)
-    print(f"Abbey Health Observation\nHost: {host}\nCheck: failed-units", flush=True)
+    print(f"Abbey Health Observation\nHost: {host}\nCheck: {check}", flush=True)
     with locked(root), locked(guard), tempfile.TemporaryDirectory(dir=guard) as tmp:
         if not dry:
             withdraw(state)
-        before = PLAY.read_bytes()
-        cmd, env = preflight(Path(tmp), host, connection)
-        ensure(before == PLAY.read_bytes(), "Playbook changed during preflight")
+        play = play_for(check)
+        before = play.read_bytes()
+        cmd, env = preflight(Path(tmp), host, connection, check)
+        ensure(before == play.read_bytes(), "Playbook changed during preflight")
         ensure(scope_info(state)[0] == scope, "Conflicting protected scope")
         if dry:
             print("Preflight passed. No observation attempted.")
             return 0
         token = prepare(state, selected=scope)
-        ensure(token.expected == (scope[host]["id"],), "Execution scope changed")
+        ensure(token.check == check and token.expected == (scope[host]["id"],), "Execution scope changed")
         env["ABBEY_HEALTH_SYSTEM"] = system
+        env["ABBEY_HEALTH_CHECK"] = check
         env["ABBEY_HEALTH_RUN"] = token.run
         rc, _, _ = invoke(cmd, env, Path(tmp))
         if rc < 0:
             raise KeyboardInterrupt
-        return summary(consume(state, token, execution_rc=rc), rc)
+        return summary(consume(state, token, execution_rc=rc), rc, check, host == CONTROLLER)
 
 
 def main():
-    host, dry = arguments(sys.argv[1:])
+    host, dry, check = arguments(sys.argv[1:])
     os.umask(0o077)
     try:
-        return observe(host, dry)
+        return observe(host, dry, check)
     except Rejected as exc:
         print(str(exc), file=sys.stderr)
     except BlockingIOError:

@@ -32,6 +32,10 @@ def synthetic(self, *args, **kwargs):
         return dict(unreachable=True, msg='PRIVATE_LOG')
     if state == 'skip':
         return dict(skipped=True, msg='PRIVATE_LOG')
+    if os.environ.get('ABBEY_HEALTH_CHECK') == 'availability':
+        if state == 'error':
+            return dict(failed=True, msg='PRIVATE_LOG')
+        return dict(ping='pong', changed=False)
     lines=[f'fiction{i}.service loaded failed failed PRIVATE_LOG' for i in range(3)] if state == 'problem' else []
     return dict(cmd=['systemctl','--failed','--no-legend','--plain'], changed=False,
                 rc=1 if state == 'error' else 0, end=str(datetime.now(timezone.utc).replace(tzinfo=None)),
@@ -59,6 +63,7 @@ class Operator(unittest.TestCase):
         (self.base/"config").mkdir()
         (self.base/"config/health.yml").write_text(yaml.safe_dump({HOST: UNIT}))
         for name in ("tools/bin/abbey", "tools/bin/abbey-health", "tools/lib/project.sh",
+                     "ansible/playbooks/health-availability.yml",
                      "ansible/playbooks/lab-check.yml", "scripts/health_callbacks/abbey_units.py",
                      "scripts/health_observe.py", "scripts/health_evidence.py", "scripts/health_consumer.py",
                      "scripts/health_verified.py", "scripts/health_units.py", "scripts/health_snapshot.py"):
@@ -137,16 +142,93 @@ class Operator(unittest.TestCase):
                     op.preflight(self.home, HOST, {})
                 self.assertEqual(child.call_count, len(outputs))
 
-    def run_main(self, host=HOST):
+    def run_main(self, host=HOST, check="failed-units"):
         stream = io.StringIO()
         with patch.object(op.socket, "gethostname", return_value=op.CONTROLLER), \
-                patch.object(sys, "argv", ["abbey-health", "observe", "--host", host, "--check", "failed-units"]), \
+                patch.object(sys, "argv", ["abbey-health", "observe", "--host", host, "--check", check]), \
                 contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
             code = op.main()
         text = stream.getvalue()
         self.assertNotIn("PRIVATE_LOG", text)
         self.assertNotIn(str(self.base), text)
         return code, text
+
+    @unittest.skipUnless(os.getenv("ABBEY_SYNTHETIC_CONTROLLER") == "1", "isolated Ansible only")
+    def test_remote_ping_without_transport(self):
+        from scripts.health_callbacks import abbey_units as plugin
+        original = op.invoke
+        state = store.slot(self.root, UNIT["id"], store.AVAIL)
+
+        def synthetic(args, env, folder):
+            if "ABBEY_HEALTH_RUN" not in env:
+                self.assertTrue("--list-tasks" in args or "--list-hosts" in args or "-c" in args)
+                return original(args, env, folder)
+            self.assertEqual(env["ANSIBLE_HOST_KEY_CHECKING"], "True")
+            self.assertEqual(env["ANSIBLE_SSH_RETRIES"], "0")
+            self.assertIn("StrictHostKeyChecking=yes", env["ANSIBLE_SSH_ARGS"])
+            self.assertIn("ConnectionAttempts=1", env["ANSIBLE_SSH_ARGS"])
+            inventory = yaml.safe_load((folder/"single.yml").read_text())
+            hosts = inventory["all"]["hosts"]
+            self.assertEqual(list(hosts), [HOST])
+            self.assertEqual(hosts[HOST]["ansible_connection"], "ssh")
+            with patch.dict(os.environ, env):
+                batch = plugin.Handoff(state)
+                batch.accept(HOST, kind, payload, store.now_ms())
+                batch.finish(store.now_ms())
+            return rc, "PRIVATE_LOG", False
+
+        with patch.object(op, "invoke", side_effect=synthetic):
+            for kind, payload, rc, label in (("unreachable", {"msg": "PRIVATE_LOG"}, 4, "Unreachable"),
+                                             ("ok", {"changed": False, "ping": "pong"}, 0, "Reachable")):
+                code, text = self.run_main(check=store.AVAIL)
+                self.assertEqual(code, int(bool(rc)), text)
+                self.assertIn(label, text)
+                self.assertFalse(self.state.exists())
+
+    def test_exact_ping_scope(self):
+        self.assertEqual(op.arguments(ARGS[:-1]+["availability"]), (HOST, False, "availability"))
+        path = op.play_for("availability")
+        self.assertEqual(op.check_play("availability")[-1], 1)
+        original = path.read_text()
+        for old, new in (("ping", "command"), ("false", "true"), ("abbey_availability", "other"),
+                         ("{}", "{data: fake}"), ("health_availability", "health_failed_units")):
+            path.write_text(original.replace(old, new))
+            with self.assertRaises(op.Rejected):
+                op.check_play("availability")
+
+    @unittest.skipUnless(os.getenv("ABBEY_SYNTHETIC_CONTROLLER") == "1", "isolated Ansible only")
+    def test_ping_launch(self):
+        original = op.invoke
+        state = store.slot(self.root, UNIT["id"], "availability")
+
+        def child(args, env, folder):
+            self.assertIn("StrictHostKeyChecking=yes", env["ANSIBLE_SSH_ARGS"])
+            self.assertEqual(env["ANSIBLE_SSH_RETRIES"], "0")
+            if "ABBEY_HEALTH_RUN" in env:
+                self.assertIn("health_availability", args)
+                self.assertNotIn("health_failed_units", args)
+                self.assertEqual(env["ABBEY_HEALTH_CHECK"], "availability")
+                if outcome == "interrupt":
+                    raise KeyboardInterrupt
+                if outcome == "missing":
+                    return 0, "", False
+                env["FIXTURE_OUTCOME"] = outcome
+                args = [sys.executable, "-c", CHILD, *args[3:]]
+            return original(args, env, folder)
+
+        self.local_inventory(HOST)
+        with patch.object(op, "CONTROLLER", HOST), patch.object(op.os, "geteuid", return_value=1234), \
+                patch.object(op.pwd, "getpwuid") as account, patch.object(op, "invoke", side_effect=child):
+            account.return_value.pw_name = "fiction"
+            for outcome, rc, status in (("ok", 0, "verified"), ("error", 1, "diagnostic"),
+                                        ("skip", 1, "missing"), ("missing", 1, "missing"),
+                                        ("interrupt", 130, "missing"), ("ok", 0, "verified")):
+                code, output = self.run_main(check="availability")
+                self.assertEqual(code, rc, (outcome, output))
+                if not rc:
+                    self.assertIn("Local check passed", output)
+                self.assertEqual(health_verified.current(state)["status"], status)
+                self.assertFalse(self.state.exists())
 
     def test_busy_and_interrupted(self):
         guard = self.state/"observe"

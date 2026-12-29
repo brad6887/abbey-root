@@ -45,6 +45,29 @@ def attempt(root, key, issued, value, rc=0):
         return health_consumer.consume(state, token, execution_rc=rc)
 
 
+def connection(root, key, issued, outcome):
+    """Fictional terminal events through the real callback and independent consumer."""
+    import os
+    from scripts.health_callbacks import abbey_units as plugin
+
+    state = store.slot(root, key, store.AVAIL)
+    state.mkdir(mode=0o700, exist_ok=True)
+    guard = state/"observe"
+    guard.mkdir(mode=0o700, exist_ok=True)
+    with store.locked(root), store.locked(guard), patch.object(store, "now_ms", return_value=issued), \
+            patch.object(plugin, "now_ms", return_value=issued+1), \
+            patch.object(health_consumer, "now_ms", return_value=issued+30):
+        health_verified.withdraw(state)
+        token = store.prepare(state)
+        with patch.dict(os.environ, ABBEY_HEALTH_RUN=token.run):
+            batch = plugin.Handoff(state)
+            raw = dict(ping="pong", changed=False) if outcome == "ok" else {}
+            batch.accept(f"fixture-{key}", outcome, raw, issued+10)
+            batch.finish(issued+20)
+        rc = {"ok": 0, "unreachable": 4, "failed": 2}[outcome]
+        return health_consumer.consume(state, token, execution_rc=rc)
+
+
 def fictional(key, issued, value, now, rc=0):
     with fixture_store([key]) as root, patch.object(health_verified, "now_ms", return_value=now):
         attempt(root, key, issued, value, rc)
@@ -53,7 +76,7 @@ def fictional(key, issued, value, now, rc=0):
 
 def example(case, now):
     keys = list(health_daily.roster()[0])
-    counts = {"empty": [], "zero": [0], "problem": [3], "failed": [0], "stale": [0],
+    counts = {"availability": [0, 0, 0, None, None, 2, 0], "empty": [], "zero": [0], "problem": [3], "failed": [0], "stale": [0],
               "mixed": [0, 3, 0], "partial": [0, 2, None, 0, None, 0, None], "complete": [0]*7}[case]
     with fixture_store(keys) as root, patch.object(health_verified, "now_ms", return_value=now):
         for index, count in enumerate(counts):
@@ -63,12 +86,20 @@ def example(case, now):
             age = store.FRESH_MS if stale else (index+5)*60000
             attempt(root, keys[index], now-age, count, int(case == "failed"))
         results = health_verified.retained(root, keys)
-    return health_daily._assemble(results, now, development=True)
+        availability = None
+        if case == "availability":
+            for index, key in enumerate(keys):
+                if index == 4:
+                    continue
+                age = store.FRESH_MS if index == 6 else (index+1)*60000
+                connection(root, key, now-age, "unreachable" if index == 3 else "ok")
+            availability = health_verified.retained(root, keys, store.AVAIL)
+    return health_daily._assemble(results, now, development=True, availability=availability)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Create a fictional seven-system development preview")
     parser.add_argument("--example", required=True,
-                        choices=["empty", "zero", "problem", "mixed", "partial", "failed", "stale"])
+                        choices=["availability", "empty", "zero", "problem", "mixed", "partial", "failed", "stale"])
     DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
     store.publish(DIRECTORY, example(parser.parse_args().example, store.now_ms()), "seven.json")

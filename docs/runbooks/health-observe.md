@@ -1,7 +1,7 @@
 # Scoped Abbey Health observation
 
 Use the Abbey Root toolkit on the approved Rocky controller. This command
-performs one read-only failed-unit observation. It does not schedule checks,
+performs one read-only failed-unit or availability observation. It does not schedule checks,
 publish household data or authorize a live trial. Phase 3F validation used
 fictional inputs only. Phase 3G completed one separately authorized trial.
 The earlier Phase 3E operator trial used a manual launcher.
@@ -41,8 +41,27 @@ It cannot verify SSH reachability, host keys, target clocks or live results.
   the target, pipelining and no privilege escalation.
 - Before collection the command checks the callback implementation, exact
   registered task, unmodified playbook and effective host and task listings.
-  It uses an explicit limit, health_failed_units tag and --skip-tags always
-  to exclude fact gathering. The default lab workflow remains independent.
+  It uses an explicit limit, the selected health_failed_units or
+  health_availability tag and --skip-tags always to exclude fact gathering. The default lab workflow remains independent.
+
+## Availability selection
+
+For a separately approved availability trial, preflight that exact check.
+
+~~~sh
+abbey health observe --host HOST --check availability --preflight-only
+~~~
+
+Use the same enrollment, identity, trust and clock checks. The dedicated
+play contains one registered built-in ping task. Each Ansible subprocess
+has a 60-second deadline. For an authorized live invocation omit only the
+preflight flag. Do not run the play directly. Require fresh authorization
+for any retry. Existing failed-unit evidence remains independent.
+
+Reachable confirms a strict SSH module response. Local check passed applies
+only to Rocky. An unreachable result leaves network, authentication and
+power state unresolved. A collection failure provides no successful response.
+Both exit nonzero. See [availability evidence](../architecture/HEALTH_SNAPSHOT.md#independent-availability).
 
 ## Separately authorized operation
 
@@ -75,7 +94,7 @@ count says nothing about unrelated services or overall host health.
 A real attempt withdraws only the selected system’s prior claim and
 verified count before internal preflight. Standalone preflight leaves it
 untouched. Exit zero for a live observation requires a successful private
-handoff. Treat failed or interrupted attempts as unverified. Never promote
+handoff. Never treat a diagnostic or interrupted attempt as a successful measurement. Never promote
 a prior count, copy callback data into the handoff or reconstruct a token.
 Use the [protected reader and expiry rules](../architecture/HEALTH_SNAPSHOT.md#verified-observation-handoff-phase-3h)
 for later assembly. Leave legacy root-level files in place. Never seed the
