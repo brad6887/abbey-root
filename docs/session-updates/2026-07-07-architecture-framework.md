@@ -9,7 +9,7 @@ tags:
   - Abbey Root
   - Architecture
   - Abbey Framework
-journal: 2026-07-07-architecture-framework
+journal: 2026-07-07-architecture-framework-introduced
 ---
 
 # Session Update

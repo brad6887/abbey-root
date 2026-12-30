@@ -1,3 +1,4 @@
+---
 title: "Abbey Lab Healthcheck"
 description: "Validated Abbey Root lab health, corrected a stale AI Worker network wait failure, and added sites01 to Proxmox backups."
 date: 2026-09-03
@@ -5,10 +6,10 @@ status: completed
 reviewed: false
 session: abbey-lab-healthcheck
 tags:
-- Abbey Root
-- Infrastructure
-- Healthcheck
-- Backups
+  - Abbey Root
+  - Infrastructure
+  - Healthcheck
+  - Backups
 
 ---
 
