@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 206 complete · 262 pending · 468 total
+> **Backlog Status:** 206 complete · 264 pending · 470 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -446,6 +446,9 @@ Ongoing practices, design principles, and general areas of improvement belong in
 ---
 
 ## Documentation
+
+- [ ] Reconcile Bread Pitt activity after Bake006 with approved baking records, preserving uncertain dates and documenting any remaining gaps.
+- [ ] Reconcile plant care since the September observations against approved histories and photographs, recording only verified events per plant.
 
 - [ ] Complete the onboarding guide series.
 - [ ] Create `WORKFLOW.md`.
