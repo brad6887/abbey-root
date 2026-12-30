@@ -31,3 +31,12 @@
     group: root
     mode: '0644'
   register: voice_install
+
+- name: Prepare protected evidence directory for a reviewed project release
+  ansible.builtin.file:
+    path: /opt/clyde/projects
+    state: directory
+    owner: root
+    group: clyde-voice
+    mode: '0750'
+  when: voice_projects | default(false)

@@ -3,9 +3,13 @@
   ansible.builtin.assert:
     that:
       - voice_release is match('^[0-9a-f]{40}\\Z')
-      - voice_manifest.keys() | sort == ['conversation.py','isolated_service.py','model_turn.py','piper_audio.py','transport.py']
+      - (voice_projects | default(false)) is boolean
+      - >-
+        voice_manifest.keys() | sort ==
+        (['conversation.py','isolated_service.py','model_turn.py','piper_audio.py','transport.py']
+        + (['project_bundle.py','project_text.py'] if voice_projects | default(false) else [])) | sort
 
-- name: Inspect the five controller files
+- name: Inspect the approved controller files
   ansible.builtin.stat:
     path: "/var/lib/abbey/clyde/{{ voice_release }}/{{ item }}"
     checksum_algorithm: sha256
@@ -31,3 +35,10 @@
     group: root
     mode: '0644'
   loop: "{{ voice_manifest.keys() | list }}"
+
+- name: Remove optional reader modules only during a withdrawn legacy install
+  ansible.builtin.file:
+    path: "/opt/clyde/voice/{{ item }}"
+    state: absent
+  loop: [project_bundle.py, project_text.py]
+  when: not (voice_projects | default(false))

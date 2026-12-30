@@ -231,3 +231,102 @@ model digest before admission. No shared model settings change.
    reviewed dialogue export from Glass Onion 2e9ed8edb3b0328e72e9724eb36aeda592209c62
    while withdrawn. Audit the new manifest and test a bounded turn before
    reopening. Never replace the shared listener or use a development tunnel.
+
+## Project awareness candidate under Silent Running
+
+Development only. Obtain separate approval before managed changes and again
+before physical acceptance. Keep the normal broker, SSH grants, model assets,
+dialogue release and dashboard intact. Use the Glass Onion voice guide for
+source review and the shared-room selection rules.
+
+### Prepare after Abbey session closeout
+
+1. Use the project source status and inspect commands after the session is
+   committed. Explicitly review the source proposal and the separate spoken
+   selections. Do not automate approval from a journal or session title.
+2. On the trusted development host verify both clean tracked revisions,
+   selected records and absence of unintended private data. Run the following
+   from Glass Onion in a private workspace outside any publication root.
+
+```sh
+umask 077
+work=$(mktemp -d)
+version=$(date +%s)
+python3 -B voice/project_export.py --review
+python3 -B voice/project_export.py "$work/report" --version "$version"
+python3 -B voice/project_export.py "$work/check" --version "$version"
+cmp "$work/report" "$work/check"
+sha256sum "$work/report"
+```
+
+3. Review the complete candidate privately, including dates, selected count,
+   exclusions and removals. The epoch must be genuine build time. The seven-day
+   limit does not renew any source date. Keep the reviewed SHA-256 separately
+   under operator control. A checksum copied alongside an untrusted file
+   cannot authenticate its publisher. An incomplete checkout is a stop gate.
+4. Rehearse in a new empty 0750 subdirectory of the private workspace. Run
+   project_install.py with init as below using the development identity, then
+   run project_managed_eval.py against that store. Remove only disposable
+   files after recording results. Keep deployment inputs off the website.
+
+### Proposed managed operation after approval
+
+Use the existing worker withdrawal sequence and approved clean controller
+checkout. Preserve the previous release, digest map and credential generation.
+Use the existing voice install, audit and activate workflow with the explicit
+boolean voice_projects set true in protected YAML and the seven-file
+voice_manifest. Add only project_text.py and project_bundle.py to the original
+five reviewed files. Never add Git, the writer, developer keys or the source
+checkouts to the worker. Verify /opt/clyde/projects is an empty root-owned
+0750 directory in group clyde-voice before first initialization.
+
+Use the existing protected controller file transfer for the approved data and
+a separate root-only operator directory containing reviewed project_install.py,
+project_bundle.py, project_text.py, transport.py and conversation.py. Verify
+each digest against trusted inputs before execution. Run only from this
+directory as the authorized installer. Use the actual externally approved
+digest for PIN and the protected candidate path for FILE. Do not use these
+commands against production during staging.
+
+```sh
+store=/opt/clyde/projects
+/usr/bin/python3 -B project_install.py init "$store" --file "$FILE" --sha256 "$PIN"
+/usr/bin/python3 -B project_install.py inspect "$store"
+```
+
+Use init once only. Repeat the review procedure and use refresh instead of init
+for each newer approved version. The writer locks the directory and fsyncs the
+digest-named file before atomically replacing current. Both are root-owned
+0640 with the directory group. Check for interrupted orphan files after a
+failure and protect those outside the reader group. The worker rereads on
+each turn. Review the digest, version, expiry, count and both Git revisions.
+Do not grant the service write access. No timer or new daemon is required.
+
+### Withdrawal and rollback
+
+Remove unwanted selections, build a newer candidate and refresh. Verify the
+old response is unavailable with a fresh conversation and the retired blob
+is gone. For urgent containment withdraw the worker before updating. Old
+identities remain denied by the protected ledger. For rollback rebuild a
+reviewed safe subset at a newer version, preserving original dates, and use
+rollback in place of init. It may only narrow the current set. Never restore
+an old pointer. A new paraphrase requires human review.
+
+For a lost or damaged payload use repair with the exact currently pinned,
+unexpired bytes or refresh with a newer approved version. If current is lost,
+corrupt or full, stop, preserve files and reconcile against operator records
+before recovery. Never reinitialize to clear denials. For application rollback
+withdraw the worker and install the previous five-file release with
+voice_projects false. Verify both optional modules are absent. Preserve the
+protected ledger and service credentials. Audit and activate the matched
+release before reopening the normal Shift+C path.
+
+### Supervised physical checks after separate approval
+
+- Verify the regular dashboard, microphone selection, mute, release and interruption.
+- Ask about current work, follow up on training requirements and change topics.
+- Confirm a new session or timeout clears references and private requests are refused.
+- Check ordinary conversation with missing evidence in staging, then verify
+  the real managed dialogue hop, latency and playback on the approved release.
+- Check Calendar, Traffic, weather alerts and kiosk navigation. Record the
+  operator's observations before accepting the release.
