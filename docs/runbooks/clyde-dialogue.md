@@ -244,7 +244,7 @@ source review and the shared-room selection rules.
 1. Use the project source status and inspect commands after the session is
    committed. Explicitly review the source proposal and the separate spoken
    selections. Do not automate approval from a journal or session title.
-2. On the trusted development host verify both clean tracked revisions,
+2. On the trusted development host verify all approved source revisions,
    selected records and absence of unintended private data. Run the following
    from Glass Onion in a private workspace outside any publication root.
 
@@ -260,8 +260,8 @@ sha256sum "$work/report"
 ```
 
 3. Review the complete candidate privately, including dates, selected count,
-   exclusions and removals. The epoch must be genuine build time. The seven-day
-   limit does not renew any source date. Keep the reviewed SHA-256 separately
+   exclusions and removals. The epoch must be genuine build time. Schema 2 has a seven-day
+   review reminder independent of source dates and authorization. Keep the reviewed SHA-256 separately
    under operator control. A checksum copied alongside an untrusted file
    cannot authenticate its publisher. An incomplete checkout is a stop gate.
 4. Rehearse in a new empty 0750 subdirectory of the private workspace. Run
@@ -299,8 +299,25 @@ for each newer approved version. The writer locks the directory and fsyncs the
 digest-named file before atomically replacing current. Both are root-owned
 0640 with the directory group. Check for interrupted orphan files after a
 failure and protect those outside the reader group. The worker rereads on
-each turn. Review the digest, version, expiry, count and both Git revisions.
+each turn. Review the digest, version, review and authorization dates, count and all source revisions.
 Do not grant the service write access. No timer or new daemon is required.
+
+### Review and renew unchanged schema 2 evidence
+
+Consult the Glass Onion voice guide for the six checkouts and the pinned
+Register archive. Inspect the integrity digest, original build version,
+review date and authorization deadline separately. Review current source
+approvals, changes and withdrawals before renewing. If a source needs
+removal, refresh with the reduced set instead. Missing selected rows block
+a build until the operator reconciles both selection policies.
+
+Use the same trusted file, digest and store as above with the explicit
+`renew` operation in place of `init`. This authorizes only the currently
+pinned schema 2 digest for another seven days from review. It does not
+refresh source dates, change the original review reminder or clear the
+withdrawal ledger. Expired authorization blocks the store. Repair preserves
+the existing deadline. Schema 1 still expires on its original schedule.
+No automatic renewal or production operation is authorized here.
 
 ### Withdrawal and rollback
 
