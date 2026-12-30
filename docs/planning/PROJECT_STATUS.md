@@ -1,6 +1,6 @@
 # Abbey Root Project Status
 
-Last Updated: 2026-12-27
+Last Updated: 2026-12-30
 
 ---
 
@@ -33,15 +33,13 @@ Develop Abbey Root into the reference implementation of the Abbey Framework—a 
 
 ## Session Theme
 
-Abbey Framework Foundation
+Household operations and project readiness
 
 ## Objectives
 
-- Standardize the Abbey Framework.
-- Establish universal CLI behavior.
-- Introduce framework standards.
-- Improve project onboarding.
-- Continue reducing manually maintained documentation.
+- Reconcile the production dashboard and scheduled reports with recorded evidence.
+- Separate managed Clyde operation from staged project knowledge.
+- Preserve unresolved operational and research decisions.
 
 ## Session Status
 
@@ -74,8 +72,9 @@ Completed
 
 # Immediate Priorities
 
-- Complete one real human Abbey Research observation review and decide whether
-  its candidate warrants canonical promotion.
+- Review the proposed household project evidence and access boundaries with
+  Glass Onion before considering any change to managed Clyde.
+- Reconcile Traffic accounting and recovery against the protected ledger.
 - Rerun the hardened `abbey ai decide backlog-leverage` workflow from the
   canonical Ubuntu environment.
 - Expand onboarding documentation.
@@ -113,8 +112,22 @@ Completed
 - [Commute operations](../runbooks/glass-onion-commute.md) manage the deployed
   service, protected configuration, credential delivery and appliance ledger.
   Both profiles passed commissioning. Routine acquisition and physical
-  dashboard presentation are enabled. Review the [December 28 observation](../session-updates/2026-12-27-commute-corridors.md#monday-evidence-and-recovery)
-  after the window closes. No scheduled results have been accepted yet.
+  dashboard presentation are enabled. Both morning estimates were accepted.
+  Scheduled accounting, credit visibility and protected recovery still need review.
+- [Abbey Health](../session-updates/2026-12-29-health-live.md) delivers authenticated
+  reports to a protected reader. Brad accepted all seven cards and Stale handling.
+  [Automation and Force Refresh](../session-updates/2026-12-29-health-automation.md)
+  share the same verification and publication path. Each scheduled round covers
+  seven availability checks, seven failed-unit checks and authoritative Edge DNS.
+  Rocky runs at 05:45 and 09:30 America/Chicago. [Both slots](../session-updates/2026-12-30-planning-closeout.md)
+  have successful journal evidence. Measurements expire independently after four
+  hours and publication expires at Central midnight.
+- [Managed Clyde](../session-updates/2026-12-29-clyde-managed.md) supports Shift+C.
+  [Eight-project awareness](../session-updates/2026-12-29-clyde-cross-project.md)
+  passed silent staging tests. Household wording and deployment await review.
+- The second-browser NWS failure remains open in Glass Onion issue #1.
+  Keep critical display wake testing separate from relay diagnosis.
+
 - 2.5 Gb networking deployed.
 - Passwordless SSH configured.
 - Ansible Vault configured.

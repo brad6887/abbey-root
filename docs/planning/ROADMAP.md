@@ -201,7 +201,8 @@ Each phase builds upon the previous one, gradually transforming Abbey Root from 
 ## Autonomous Validation
 
 - Self-validating infrastructure
-- Automated health reporting
+- [x] Commission [scheduled Abbey Health reporting](../runbooks/health-observe.md) and operator refresh.
+- [ ] Extend verified reporting to more application checks and backup evidence.
 - Documentation freshness validation
 - AI knowledge freshness validation
 

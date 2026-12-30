@@ -1,50 +1,21 @@
 # Abbey Root Next
 
-Last Reviewed: 2026-08-14
+Last Reviewed: 2026-12-30
 
 # Current Theme
 
-## Validate Human Authority at Promotion
+## Useful, trustworthy household project answers
 
 # Primary Objective
 
-Complete one real human observation review and decide whether its candidate
-warrants canonical promotion.
+Review the [staged project evidence](../session-updates/2026-12-29-clyde-cross-project.md)
+for useful read-only answers with explicit household disclosure limits.
 
 # Success Criteria
 
-The real-use review session is complete when:
-
-- A human reads the candidate and its bounded source input.
-- The human explicitly approves or rejects every research-review check.
-- The review record names the reviewer, records a timezone-aware timestamp,
-  and explains the decision.
-- `abbey research review-validate` accepts the completed record.
-- A rejected candidate creates no canonical artifact.
-- An approved candidate receives a read-only promotion preview before any
-  canonical write is considered.
-- The human explicitly decides whether to stop after preview or rerun promotion
-  with `--confirm`.
-- Any confirmed artifact has the previewed identifier, target, relationships,
-  and provenance and passes `abbey research status` inspection.
-- The session records whether evidence candidate generation is ready to begin.
-
-## Current Objective
-
-Exercise the completed Phase 2 review and promotion workflow with a real
-observation candidate while preserving the human approval boundary.
-
-## Definition of Done
-
-The validation is complete when:
-
-- One manifest-anchored review record moves from `undecided` to an explicit
-  human decision.
-- The completed record passes deterministic review validation.
-- The decision produces either a documented rejection with no canonical change
-  or an inspected promotion preview and separate human confirmation decision.
-- No command or AI process fills in or changes the human review decision.
-- No evidence, hypothesis, or validation candidate workflow is added.
+- Record which proposed statements may be spoken and which must stay withheld.
+- Check source dates, stale claims, unknown projects and withdrawal in Silent Running.
+- Record a separate deployment decision before changing production.
 
 ---
 
@@ -144,7 +115,16 @@ Completed:
 
 # Current Priorities
 
-## Current Phase — Real Observation Promotion Validation
+- Compare the proposed wording with approved sources and identify documentation gaps.
+- Keep deployment ownership here and application decisions in Glass Onion.
+- Follow up on [Traffic accounting and recovery](BACKLOG.md) without new provider requests.
+
+# Future Direction
+
+The real human research decision remains open in the backlog. Resume the
+following validation when the reviewer is ready.
+
+## Deferred research — Real Observation Promotion Validation
 
 ## Objective
 
@@ -188,8 +168,6 @@ The validation must:
 - Run `abbey review` before capture.
 
 ---
-
-# Future Direction
 
 ## Evidence Creation
 

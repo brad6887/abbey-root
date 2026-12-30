@@ -1,7 +1,7 @@
 # Abbey Root Backlog
 
 <!-- BEGIN GENERATED BACKLOG STATUS -->
-> **Backlog Status:** 206 complete · 264 pending · 470 total
+> **Backlog Status:** 209 complete · 265 pending · 474 total
 <!-- END GENERATED BACKLOG STATUS -->
 
 This document contains work that has been identified but is not necessarily scheduled.
@@ -102,6 +102,7 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Add configurable journal policy for initialized projects, including event-driven or optional journals.
 - [x] Make `abbey review` suggest validation commands appropriate to the active project type.
 - [x] Verify `abbey backlog refresh` works correctly in external Abbey projects.
+- [ ] Define project-aware applicability for `abbey docs check` and test projects without toolkit-owned generated references.
 - [ ] Review toolkit/project-root handling in `abbey-site`, `abbey-lab`, and `abbey-ssh`.
 - [ ] Make `abbey status` capability-aware for external projects.
 - [ ] Review Abbey-specific wording in external-project knowledge, context, and AI output.
@@ -151,7 +152,7 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [x] Complete bounded commissioning and separately authorize routine acquisition after private setup.
 - [ ] Review [December 28 operational evidence](../session-updates/2026-12-27-commute-corridors.md#monday-evidence-and-recovery), including budget deltas, recovery, expiry and attribution.
 - [ ] Verify recovery of the armed commute service and protected ledger without replacing accounting history.
-- [ ] Plan [voice service operations](../architecture/GLASS_ONION_HOSTING.md#future-voice-service) after application licensing and hardware review.
+- [x] Commission [managed Clyde voice operations](../session-updates/2026-12-29-clyde-managed.md) with restricted transport and supervised kiosk acceptance.
 - [x] Schedule the Glass Onion display in Central time (America/Chicago). Wake at 5:00 AM, dim gradually with local sunset and turn the display off at 10:00 PM. Keep the computer running continuously.
 - [x] Confirm automatic overnight shutdown and morning wake physically, including supervised HDMI and DDC recovery.
 - [ ] Prove critical weather wake through a separately approved controlled simulation.
@@ -187,7 +188,10 @@ Ongoing practices, design principles, and general areas of improvement belong in
 - [ ] Establish reliable internal access to public proxied services through Abbey DNS.
 - [ ] Finalize the infrastructure naming strategy and add friendly DNS service records.
 - [ ] Enhance `abbey-status` with Docker health, disk usage, and service summaries.
-- [ ] Abbey Health Phase 3 — Authoritative Observation Export. Review observation schedules and coverage before implementing the [live commissioning gate](../architecture/HEALTH_SNAPSHOT.md#live-commissioning-gate).
+- [x] Commission [verified Health delivery](../session-updates/2026-12-29-health-live.md) and confirm physical seven-card presentation.
+- [x] Enable [scheduled reporting and targeted or full Force Refresh](../runbooks/health-observe.md) and verify both scheduled slots.
+- [ ] Extend functional application coverage beyond Edge DNS with independently verifiable checks.
+- [ ] Define a restricted, authenticated Clyde refresh request with explicit operator confirmation before execution.
 - [ ] Create `abbey infrastructure review`.
 - [ ] Manage infrastructure systemd units and automation scripts from the Abbey repository.
 - [ ] Deploy infrastructure services through Ansible.
