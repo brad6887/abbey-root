@@ -387,15 +387,86 @@ Capture decisions and results rather than every command executed.
 
 #### Notion closeout
 
-At the end of meaningful Abbey work, including “Let's close out this Abbey session” or an equivalent request, reconcile the session with Notion unless the user opts out. A progress check alone does not close a session.
+"Let's close out this Abbey session," or equivalent wording, initiates the
+complete closeout workflow. Also reconcile Notion when explicitly completing
+a meaningful work session unless the user opts out. Closeout does not authorize
+staging, committing, pushing, publishing, or deploying.
+Routine questions, progress checks and brainstorming do not automatically trigger
+a full closeout.
 
-1. Finish the technical session update first. Reuse the existing artifact or use `abbey session capture --title "…"` when appropriate. Keep technical details in the repository and link the evidence from Notion. For nontechnical work, use the session notes directly.
-2. Find the owning project under **Abbey Root — Master Project**. Check its latest result and history before writing. Household Clyde belongs to Glass Onion. The separate Clyde AI project is Artificial Ignorance.
-3. In **Docs**, update the matching **Abbey session** or create one if absent. Match the project and session update path, or the work date and distinct objective when there is no path. A date alone is insufficient. Set **Project**, **Abbey Session Date** (actual work date), an outcome title and a one-sentence **Text** summary. Record decisions, validation, blockers, evidence and the next action. Mark the handoff **Done** once recorded, even if the milestone remains open.
-4. For the latest session, set **Last Worked**, link **Last Result** to that document and set **Next Action** to one concrete step. Preserve newer or conflicting updates from other chats. Reconcile affected tasks and milestones against evidence. Set **Completed On** only for verified completions with known dates. Reassess **Project Health** independently of priority. Capture distinct new ideas in **Side Quest Inbox** without deadlines.
-5. Verify the saved record, project links and changed fields. If access fails or the target is ambiguous, preserve completed work and give a concise, retryable handoff for the pending changes. Never claim an unverified sync.
+For technical work, complete the normal repository session update first. Use
+existing tooling,
+including `abbey session capture --title "Session Title"` when appropriate,
+and follow the journal policy in `docs/guide/SESSION_WORKFLOW.md` and the active
+project metadata. Reuse the original session artifact when resuming work.
+Keep technical implementation details and validation evidence in the repository;
+Notion summarizes the outcome and links that evidence. Label uncommitted evidence
+as local and pending publication; do not imply that a future GitHub link works.
+For nontechnical sessions without a repository session artifact, use the session
+notes directly to capture the outcome in Notion; do not invent a repository path
+or require an engineering artifact solely for Notion reconciliation.
 
-Keep private details out of public files. Closeout alone does not authorize changes to portfolio focus, the roadmap, the calendar or the Git actions below.
+Then perform this Notion closeout procedure through the available connector:
+
+1. Locate **Abbey Root — Master Project** and the affected individual projects.
+   Read their current status, recent session history, existing tasks and live
+   database schemas before writing. Resolve ownership from project relationships
+   and repository identity, not a shared name. Keep similarly named projects
+   separate; use private project instructions for private identity mappings.
+2. In the existing **Docs** database, use the **Abbey session** template to create
+   or update the matching record. Populate **Name**, **Project**, **Abbey Session
+   Date** (actual work date), **Text** (one-sentence result), and **Status**. Include
+   accomplishments, decisions, validation results, outstanding issues, relevant
+   commits (or explicitly none), and the next logical action. Mark the record
+   **Done** when its handoff is ready, without implying unresolved work is done.
+3. Prevent duplicates: match the owning project(s), repository and session
+   artifact path or `session:` identity when available. Without a repository
+   artifact, match the project, actual work date and distinct session objective,
+   checking the notes and existing record identity before writing. Reuse the
+   identified Notion record on resume. A date alone is not a unique key; multiple
+   distinct sessions can occur on the same date. Update the same record on resume
+   or repeated closeout. Review ambiguous matches before creating a replacement;
+   after an uncertain write result, check for a saved record before retrying.
+4. Reconcile **Last Worked**, **Last Result**, **Current Focus**, **Next Action**,
+   **Next Milestone**, **Project Health**, **Status**, and **Stage** when supported
+   by the work. **Last Result** links the Docs session record; **Next Milestone**
+   links an existing Tasks record. Re-read affected records before writing, compare
+   with the reviewed state, and preserve newer updates from other sessions. Review
+   conflicts rather than overwriting them; report unresolved differences.
+   Replace the latest project handoff only when this session is the latest relevant
+   work. Make Next Action specific enough to resume after an extended break.
+5. Update existing tasks before creating replacements. Mark only verified
+   completed tasks **Done**, with **Completed On** set to the actual completion
+   date. Capture newly discovered actionable work and assess **Time required**,
+   **Effort**, **Location**, **Type**, and **Ready to start** where appropriate.
+   Update milestones only when completed work supports it. Do not invent deadlines.
+6. Use the existing **Project Health** values: **Moving**, **Needs attention**,
+   **Blocked**, or **Intentionally dormant**. Health is independent of portfolio
+   priority; a deliberate pause is valid. Do not change portfolio priorities,
+   the roadmap or calendar events as a side effect of closeout; each
+   requires separate explicit authorization.
+   Elapsed time alone does not make a dormant project unhealthy.
+7. Capture worthwhile new ideas in the existing **Side Quest Inbox**, checking
+   for duplicates first. Use the existing side quest template and relationships;
+   leave new ideas unscheduled and **Idea review** blank until reviewed.
+8. Confirm each write succeeded and verify saved properties, content and project
+   relationships, reading back when the write response does not establish them.
+   Confirm the session appears in the appropriate history views; do not duplicate
+   information already supplied by linked views or formulas.
+   Report links to affected records and anything not synchronized. Never claim
+   successful synchronization without verification.
+
+If Notion access is unavailable or a reconciliation is blocked, finish the normal
+repository workflow and provide a concise, copy-ready handoff for the outstanding
+items: project, session identity/date, summary, evidence, proposed property/task
+updates, and next action. Distinguish saved changes from pending changes and user
+opt-outs. Keep private Notion URLs, database identifiers, credentials and household
+information out of public repository files; put private links in the user-facing
+report or a private handoff outside the repository.
+
+This is a connector-assisted workflow, not background synchronization. Do not
+reorganize databases, add an API integration or new CLI commands as part of
+closeout. Preserve all existing Git safety and external-action requirements.
 
 ### 7. Commit
 
@@ -407,7 +478,19 @@ Creating a commit is not authorized unless the user explicitly requests it.
 
 Review the final diff, validation results, documentation effects, and remaining follow-up work.
 
-For a Notion closeout, verify the saved handoff against the final result. Add any confirmed commit link to the same record and flag pending updates without overwriting newer work.
+Verify the Notion closeout from Step 6: the session record is unique, project
+relationships and updated properties are correct, newer work was preserved, and
+every claimed write has a successful result. Report partial synchronization,
+conflicts, unavailable access, or an explicit opt-out. Include record links in the
+private final report, not in public repository documentation.
+
+After an authorized commit, update the existing Notion session record with the
+confirmed commit identifier and link, and verify that the update was saved.
+Reuse the same record rather than creating a second closeout. Distinguish a local
+commit from one available on the remote; do not claim a commit link is accessible
+until confirmed. If the link or Notion update cannot yet be verified, report it
+as pending for that record. This follow-up does not authorize a push or overwrite
+newer work from another session.
 
 Long-term planning reconciliation should be deliberate. Do not silently rewrite strategic planning based on inferred intent.
 
@@ -757,8 +840,11 @@ When work is complete, report:
 - Validation not performed and why.
 - Remaining risks or follow-up items.
 - Whether generated files changed.
-- The verified Notion session link and changes, or what remains pending and why.
 - Whether any commit, push, publication, or deployment occurred.
+- The repository session artifact and journal outcome under the active policy.
+- Notion records updated and verified, with links in the private handoff.
+- Anything not synchronized, the reason, and a copy-ready handoff for later
+  reconciliation when needed (or the user's explicit opt-out).
 
 Unless explicitly requested, the expected final state is:
 

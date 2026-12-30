@@ -192,6 +192,21 @@ Instead, capture information once in the session update.
 
 # End of Session
 
+"Let's close out this Abbey session," or equivalent wording, starts the full
+closeout. Explicit completion of a meaningful work session also includes Notion
+reconciliation unless the user opts out. Complete the repository session update
+and journal under the active policy first, then follow the authoritative Notion
+procedure in [AGENTS.md, Step 6](../../AGENTS.md#6-capture). Verify and report the
+result under [Step 8](../../AGENTS.md#8-review) and the
+[final handoff requirements](../../AGENTS.md#final-handoff).
+
+The lifecycle's commit, push and certification steps apply only when authorized
+and their prerequisites are met. Closeout alone does not authorize staging,
+committing, pushing, publication or deployment. If the work must remain
+uncommitted, use `abbey review` for the read-only pre-commit review and report
+commit certification as deferred. Unavailable Notion access does not block
+repository capture: provide the private, copy-ready reconciliation handoff.
+
 ## 1. Run `abbey-end`
 
 The long-term purpose of `abbey-end` is to gather project information and prepare the session for completion.
