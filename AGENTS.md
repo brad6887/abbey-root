@@ -385,6 +385,18 @@ When the active workflow calls for a session update, capture:
 
 Capture decisions and results rather than every command executed.
 
+#### Notion closeout
+
+At the end of meaningful Abbey work, including “Let's close out this Abbey session” or an equivalent request, reconcile the session with Notion unless the user opts out. A progress check alone does not close a session.
+
+1. Finish the technical session update first. Reuse the existing artifact or use `abbey session capture --title "…"` when appropriate. Keep technical details in the repository and link the evidence from Notion. For nontechnical work, use the session notes directly.
+2. Find the owning project under **Abbey Root — Master Project**. Check its latest result and history before writing. Household Clyde belongs to Glass Onion. The separate Clyde AI project is Artificial Ignorance.
+3. In **Docs**, update the matching **Abbey session** or create one if absent. Match the project and session update path, or the work date and distinct objective when there is no path. A date alone is insufficient. Set **Project**, **Abbey Session Date** (actual work date), an outcome title and a one-sentence **Text** summary. Record decisions, validation, blockers, evidence and the next action. Mark the handoff **Done** once recorded, even if the milestone remains open.
+4. For the latest session, set **Last Worked**, link **Last Result** to that document and set **Next Action** to one concrete step. Preserve newer or conflicting updates from other chats. Reconcile affected tasks and milestones against evidence. Set **Completed On** only for verified completions with known dates. Reassess **Project Health** independently of priority. Capture distinct new ideas in **Side Quest Inbox** without deadlines.
+5. Verify the saved record, project links and changed fields. If access fails or the target is ambiguous, preserve completed work and give a concise, retryable handoff for the pending changes. Never claim an unverified sync.
+
+Keep private details out of public files. Closeout alone does not authorize changes to portfolio focus, the roadmap, the calendar or the Git actions below.
+
 ### 7. Commit
 
 Preparing a clean, logical change is part of the workflow.
@@ -394,6 +406,8 @@ Creating a commit is not authorized unless the user explicitly requests it.
 ### 8. Review
 
 Review the final diff, validation results, documentation effects, and remaining follow-up work.
+
+For a Notion closeout, verify the saved handoff against the final result. Add any confirmed commit link to the same record and flag pending updates without overwriting newer work.
 
 Long-term planning reconciliation should be deliberate. Do not silently rewrite strategic planning based on inferred intent.
 
@@ -743,6 +757,7 @@ When work is complete, report:
 - Validation not performed and why.
 - Remaining risks or follow-up items.
 - Whether generated files changed.
+- The verified Notion session link and changes, or what remains pending and why.
 - Whether any commit, push, publication, or deployment occurred.
 
 Unless explicitly requested, the expected final state is:
