@@ -1,7 +1,7 @@
 {% set portal = calendar_portal | default(false) %}
 {% set stage = '/run/' ~ name ~ '-stage' if portal else workspace %}
 [Unit]
-Description=Clyde isolated synthetic {{ item }}
+Description=Clyde isolated {{ calendar_source | default('synthetic') }} {{ item }}
 {% if not portal %}
 BindsTo={{ name }}-{{ item }}-uid.service
 After={{ name }}-{{ item }}-uid.service
@@ -81,7 +81,7 @@ LoadCredential=key:{{ stage }}/private/broker
 LoadCredential=pins:{{ stage }}/private/broker.pins
 LoadCredential=verify:{{ stage }}/private/verify
 {% endif %}
-ExecStart=/usr/bin/python3 -IB /run/{{ name }}-code/calendar_service.py {{ item }} {{ 'www-data' if portal else ids[peers.get(item, 'broker')] }} {{ calendar_worker if side == 'kiosk' else '127.0.0.1' }} {{ ports.relay }}
+ExecStart=/usr/bin/python3 -IB /run/{{ name }}-code/calendar_service.py {{ item }} {{ 'www-data' if portal else ids[peers.get(item, 'broker')] }} {{ calendar_worker if side == 'kiosk' else '127.0.0.1' }} {{ ports.relay }} {{ calendar_source | default('synthetic') }}
 {% elif item == 'proxy' %}
 ExecStart=/usr/bin/env /run/{{ name }}-code/nginx -e stderr -c /run/{{ name }}-code/nginx.conf
 {% elif item in peers %}

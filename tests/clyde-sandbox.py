@@ -377,12 +377,23 @@ if __name__ == '__main__':
     real = offline or sys.argv[1:] == ['--fictional-real-models']
     rotate = sys.argv[1:] == ['--worker-lifecycle']
     if sys.argv[1:2] == ['--prepare-calendar']:
+        import argparse
         import clyde_calendar
-        if len(sys.argv) != 4:
-            raise SystemExit('usage: --prepare-calendar WORKER_VERIFY RELAY_HOST_PUB')
+        parser = argparse.ArgumentParser(prog='clyde-sandbox.py --prepare-calendar', allow_abbrev=False)
+        parser.add_argument('worker_verify', type=Path)
+        parser.add_argument('relay_host_pub', type=Path)
+        parser.add_argument('--source', choices=clyde_calendar.MODES, default='synthetic')
+        args = parser.parse_args(sys.argv[2:])
         with tempfile.TemporaryDirectory(prefix='clyde-', dir='/tmp') as directory:
-            clyde_calendar.prepare_kiosk(sys.modules[__name__], Path(directory),
-                                         Path(sys.argv[2]), Path(sys.argv[3]))
+            out = clyde_calendar.prepare_kiosk(sys.modules[__name__], Path(directory),
+                                               args.worker_verify, args.relay_host_pub, source=args.source)
+            dest = BASE/'.abbey'/name
+            shutil.copytree(out, dest)
+            print('Prepared', args.source, 'review package', dest)
+        sys.exit(0)
+    if sys.argv[1:] == ['--check-calendar-sources']:
+        import calendar_sources
+        calendar_sources.check(sys.modules[__name__])
         sys.exit(0)
     calendar = sys.argv[1:] == ['--calendar']
     assert real or rotate or calendar or not sys.argv[1:]

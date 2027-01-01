@@ -11,6 +11,11 @@
       - not (calendar_test | default(false) and real_models | default(false))
       - not (calendar_portal | default(false)) or calendar_side | default('local') == 'kiosk'
       - calendar_portal | default(false) or ids.values() | unique | length == (4 if calendar_test | default(false) else 5)
+      - calendar_source | default('synthetic') in ['synthetic', 'live']
+      - >-
+        calendar_source | default('synthetic') != 'live' or
+        (calendar_test | default(false) and
+         (calendar_side | default('local') == 'worker' or calendar_portal | default(false)))
       - calendar_side | default('local') in ['local', 'kiosk', 'worker']
       - calendar_side | default('local') == 'local' or calendar_test | default(false)
       - calendar_portal | default(false) or ids.values() | min >= 61184

@@ -10,10 +10,11 @@ import subprocess
 import tempfile
 
 REV = '387aab60cc4871035b31cbbf66c0388e2ba94dd9'
+MODES = {'synthetic': 'calendar-rehearsal', 'live': 'calendar-live-rehearsal'}
 BROKER = ('conversation', 'transport', 'isolated_service', 'calendar_transport')
 
 
-def export(lab, tmp, worker=False):
+def export_services(lab, tmp, worker=False):
     checkout = lab.APP.parent
     code = tmp/'code'
     code.mkdir()
@@ -21,34 +22,47 @@ def export(lab, tmp, worker=False):
         data = subprocess.check_output(['git', '-C', checkout, 'show', f'{REV}:voice/{module}.py'])
         (code/(module+'.py')).write_bytes(data)
     shutil.copyfile(lab.BASE/'tests/calendar_service.py', code/'calendar_service.py')
+
+
+def export(lab, tmp, worker=False):
+    export_services(lab, tmp, worker)
+    checkout = lab.APP.parent
     archive = subprocess.check_output(['git', '-C', checkout, 'archive', REV, 'app'])
     lab.run('tar', '-x', '-C', tmp, input=archive)
     shutil.copytree(checkout/'app/node_modules', tmp/'app/node_modules', symlinks=True)
 
 
-def build(lab, app, verify, *, kiosk):
+def build(lab, app, verify, *, kiosk, source):
     node = shutil.which('node')
     assert node and len(verify) == 32
+    if source == 'live' and not kiosk:
+        raise ValueError('live requires a kiosk build')
     env = dict(HOME=str(app), PATH=str(Path(node).parent)+':/usr/bin:/bin')
-    lab.run('node_modules/.bin/vite', 'build', '--mode', 'calendar-rehearsal',
+    lab.run('node_modules/.bin/vite', 'build', '--mode', MODES[source],
             '--base', '/clyde-calendar/' if kiosk else '/', cwd=app,
             env=dict(env, VITE_CALENDAR_PUBLIC_KEY=verify.hex()), stdout=subprocess.DEVNULL)
     bundle = b''.join(p.read_bytes() for p in (app/'dist/assets').glob('*.js'))
-    assert verify.hex().encode() in bundle and b'/fixtures/calendar.json' in bundle
-    assert b'/api/calendar' not in bundle and b'PRIVATE KEY' not in bundle
+    assert verify.hex().encode() in bundle and b'PRIVATE KEY' not in bundle
+    assert (b'/fixtures/calendar.json' in bundle) == (source == 'synthetic')
+    assert (b'/api/calendar' in bundle) == (source == 'live')
+    assert (b'Live calendar ' in bundle) == (source == 'live')
+    assert (b'Synthetic calendar ' in bundle) == (source == 'synthetic')
 
 
-def prepare_kiosk(lab, tmp, verify_file, relay_file):
-    """Local synthetic package. Only public trust inputs leave the workspace."""
+def prepare_kiosk(lab, tmp, verify_file, relay_file, *, source):
+    """Local review package. Only public trust inputs leave the workspace."""
     verify = verify_file.read_bytes()
+    if source not in MODES or len(verify) != 32:
+        raise ValueError('expected a known source and 32 public verification bytes')
     relay = ' '.join(relay_file.read_text().split()[:2])
     export(lab, tmp)
     lab.render(tmp, calendar_test=True, calendar_side='kiosk', calendar_peer_key=relay,
-               calendar_portal=True)
-    build(lab, tmp/'app', verify, kiosk=True)
+               calendar_portal=True, calendar_source=source)
+    build(lab, tmp/'app', verify, kiosk=True, source=source)
     unit = lab.unit('broker')
     service = (tmp/unit).read_text()
     assert 'Group=www-data\n' in service and ' broker www-data ' in service
+    assert next(line for line in service.splitlines() if line.startswith('ExecStart=')).endswith(' '+source)
     assert str(tmp) not in service and 'IPAddressDeny=any' in service
     out = tmp/'package'
     out.mkdir(mode=0o700)
@@ -71,16 +85,14 @@ def prepare_kiosk(lab, tmp, verify_file, relay_file):
                 for p in sorted(root.rglob('*')) if p.is_file()}
 
     manifest = dict(calendar_instance=lab.name, calendar_files=hashes(web),
-                    glass_onion_revision=REV, source='synthetic', checksums=hashes(out))
+                    glass_onion_revision=REV, source=source, checksums=hashes(out))
     (out/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    dest = lab.BASE/'.abbey'/lab.name
     for path in out.rglob('*'):
         if (out/'private' in path.parents or path == out/'private'):
             path.chmod(0o700 if path.is_dir() else 0o600)
         else:
             path.chmod(0o755 if path.is_dir() else 0o644)
-    shutil.copytree(out, dest)
-    print('Prepared synthetic review package', dest)
+    return out
 
 
 def prepare_proxy(lab, code, nginx):
@@ -148,7 +160,7 @@ def exercise(lab, tmp):
     browsers = checkout/'app/.playwright'
     node = shutil.which('node')
     assert browsers.is_dir()
-    build(lab, app, verify, kiosk=bool(nginx))
+    build(lab, app, verify, kiosk=bool(nginx), source='synthetic')
 
     lab.start(tmp, 'proxy')
     marker = secrets.token_hex(8)

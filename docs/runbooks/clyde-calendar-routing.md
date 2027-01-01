@@ -43,7 +43,26 @@ The shared calendar follows dashboard settings, including Hide private
 and vacation mode. Personal calendars are outside scope. During Silent
 Running leave voice controls unused.
 
-## Prepare a synthetic review package
+## Verify source selection offline
+
+Run `python3 -B tests/clyde-sandbox.py --check-calendar-sources` on Ubuntu Dev
+with the [local prerequisites](clyde-calendar-synthetic.md#run-on-ubuntu-dev).
+The check renders both sides, builds disposable kiosk packages and checks
+signed requests in memory. It compiles the calendar provider separately
+with a fake fetch function. It never opens the dashboard or starts units.
+For network isolation run it as the operator in a disconnected namespace.
+
+| Source | Worker render input | Kiosk package option | Vite mode |
+| --- | --- | --- | --- |
+| Synthetic (default) | `calendar_source=synthetic` | `--source synthetic` | `calendar-rehearsal` |
+| Live | `calendar_source=live` | `--source live` | `calendar-live-rehearsal` |
+
+The source is part of every signed permission. A mismatched client,
+broker or worker cannot complete a turn. This check happens after the
+browser loads, so verify the intended source **before opening the page**.
+The ordinary `--calendar` rehearsal and isolated proxy stay synthetic.
+
+## Prepare a review package
 
 On Ubuntu Dev, use the worker's raw 32-byte Ed25519 **public** verification
 file and the relay's independently verified OpenSSH host public key. For
@@ -51,19 +70,19 @@ offline review use disposable public keys. Never supply private key bytes.
 The browser embeds the first input. The second pins the relay for SSH.
 
 ~~~sh
-python3 -B tests/clyde-sandbox.py --prepare-calendar "$worker_verify" "$relay_host_pub"
+python3 -B tests/clyde-sandbox.py --prepare-calendar "$worker_verify" "$relay_host_pub" --source synthetic
 ~~~
 
 This local command creates a fresh ignored `.abbey/clyde-<10 hex>` directory.
 It starts no services. The manifest records the application revision,
-synthetic source, instance, calendar_files mapping and package hashes.
+selected source, instance, calendar_files mapping and package hashes.
 Compare them independently before staging. Use only calendar_instance and
 calendar_files from the manifest for the access role. The package contains
 the following items.
 
 - `web/` contains only the reviewed HTML, JS and CSS for the web tree.
-  The fictional snapshot still comes from the isolated browser intercept.
-  Opening this build alone does not supply calendar data.
+  Synthetic mode requires a fictional browser intercept. Live mode uses
+  the existing read-only dashboard endpoint and rejects marked fixtures.
 - `code/` and `private/` map to `/run/<instance>-stage/` outside the web
   tree. Keep staged code root-owned. The latter directory contains only
   public verification material. A separately provisioned client credential
@@ -72,10 +91,19 @@ the following items.
   own www-data UID for socket admission. It expires after 180 seconds.
   Keep the stage directory separate from the broker runtime directory.
 
-Rebuild against the actual verified public keys for any approved synthetic
-trial. A new signer requires a new build and broker pin. This command has
-no live mode. Keep the ordinary dashboard and provider credentials out of
-the package.
+For a live package use `--source live` explicitly. The builder selects the
+broker and browser modes together. It does not install or serve the build.
+Render the temporary worker with the same source using
+`tests/clyde-fixture.yml`, `calendar_test=true`, `calendar_side=worker`
+and the [split trust inputs](clyde-calendar-synthetic.md#split-rehearsal-with-separate-approval).
+The kiosk renderer sets `calendar_side=kiosk` and `calendar_portal=true`.
+Live mode is rejected for loopback fixtures and the isolated kiosk proxy.
+Use the pinned worker modules and current Abbey launcher together.
+
+Compare the final argument in both rendered service commands with the
+manifest source. Verify the public bytes came from that worker and the
+relay pin matches the approved peer. A new signer requires a new build
+and broker pin. Keep provider credentials outside the package.
 
 ## Inputs for a separately approved activation
 
@@ -94,9 +122,8 @@ live application starts normal dashboard reads, even before a question.
   must have the same ownership and mode 0660. The isolated test proxy's
   dynamic group does not meet this contract.
 - Build with Vite base `/clyde-calendar/` and the verified public key.
-  Use calendar-rehearsal for fictional tests. Only after live authorization
-  use calendar-live-rehearsal with matching live services. The synthetic
-  service launcher cannot authorize live requests.
+  Check the selected source against both units. Never deploy a disposable
+  offline package or open the live page before approval.
 - Stage only index.html and the JS and CSS assets under
   `/run/<instance>-web`, owned by root with directories 0755 and files
   0644. Provide `calendar_files` as a mapping from each relative filename
@@ -120,12 +147,8 @@ This plan grants no access. Silent Running stays active throughout.
 The earlier cross-host test and repeated synthetic checks cover the
 demonstrated behavior. No repeat commissioning run is planned.
 
-1. **Prepare locally.** The current Abbey launcher and package builder
-   support synthetic input only. Before activation, review a small explicit
-   live entry point for the broker and worker and a matching live build
-   path. Keep synthetic tests isolated. Reject mismatched sources, missing
-   keys and fixture data. Verify the source selection offline without
-   opening a live page. Leave the production voice grant unchanged.
+1. **Prepare locally.** Verify the approved revisions and the offline
+   source checks above. Leave the production voice grant unchanged.
 2. **Confirm scope and readiness.** Obtain authorization for temporary host
    changes and live read-only access before proceeding. Use a clean checkout
    of the approved controller commit, including for rollback. Independently

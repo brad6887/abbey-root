@@ -1,4 +1,4 @@
-"""Process entry points for the Abbey synthetic fixture. No live mode."""
+"""Temporary text authorization services. Only the kiosk browser reads events."""
 import asyncio
 import os
 from pathlib import Path
@@ -42,7 +42,32 @@ async def proxy(reader, writer, uid):
         writer.close()
 
 
-async def main(role, uid, target='127.0.0.1', port='21421'):
+def create_service(role, uid, target, port, source):
+    if source not in ('synthetic', 'live'):
+        raise ValueError('explicit calendar source required')
+    path = socket_for(role)
+    if role == 'worker':
+        key = Ed25519PrivateKey.generate()
+        service = CalendarWorker(uid, key, source)
+        public = key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        path.with_name('verify').write_bytes(public)
+        return service
+    if role == 'broker':
+        cred = Path(os.environ['CREDENTIALS_DIRECTORY'])
+        public = Ed25519PublicKey.from_public_bytes((cred/'verify').read_bytes())
+        # systemd credential ACLs report 0440. Preserve Hop's owner-only check.
+        key = path.with_name('key')
+        with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), 'wb') as out:
+            out.write((cred/'key').read_bytes())
+        hop = Hop('relay@'+target, int(port), key, cred/'pins')
+        hop.argv('calendar')
+        return CalendarBroker(hop, proxy_uid=uid, public_key=public, source=source)
+    raise ValueError
+
+
+async def main(role, uid, target='127.0.0.1', port='21421', source=None):
+    if role == 'proxy' and source != 'synthetic':
+        raise ValueError('the test proxy is synthetic only')
     if role == 'broker' and uid == 'www-data':
         import pwd
         uid = pwd.getpwnam(uid).pw_uid
@@ -54,23 +79,7 @@ async def main(role, uid, target='127.0.0.1', port='21421'):
         Path(os.environ['RUNTIME_DIRECTORY'], 'pid').write_text(str(os.getpid()))
     else:
         path = socket_for(role)
-        if role == 'worker':
-            key = Ed25519PrivateKey.generate()
-            service = CalendarWorker(uid, key, 'synthetic')
-            public = key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-            path.with_name('verify').write_bytes(public)
-        elif role == 'broker':
-            cred = Path(os.environ['CREDENTIALS_DIRECTORY'])
-            public = Ed25519PublicKey.from_public_bytes((cred/'verify').read_bytes())
-            # systemd credential ACLs report 0440. Preserve Hop's owner-only check.
-            key = path.with_name('key')
-            with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), 'wb') as out:
-                out.write((cred/'key').read_bytes())
-            hop = Hop('relay@'+target, int(port), key, cred/'pins')
-            hop.argv('calendar')
-            service = CalendarBroker(hop, proxy_uid=uid, public_key=public, source='synthetic')
-        else:
-            raise ValueError
+        service = create_service(role, uid, target, port, source)
         server = await asyncio.start_unix_server(service.serve, path, limit=8192)
         path.chmod(0o660)
     async with server:
