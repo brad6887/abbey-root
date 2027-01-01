@@ -9,6 +9,10 @@
     portal_config.stat.checksum not in ['7db54bf2af8efa23f613294644991c5efc9930b2804ef29c348db07c220e1b47',
     lookup('file', role_path ~ '/../portal/files/nginx.conf', rstrip=false) | hash('sha256')]
 
+- name: Switch only the calendar addition to the voice routes
+  ansible.builtin.include_tasks: calendar.yml
+  when: access_action in ['calendar-open', 'calendar-close']
+
 - name: Verify socket readiness before routing
   ansible.builtin.stat:
     path: /run/clyde-broker/request.sock
@@ -17,10 +21,11 @@
   when: access_action == 'open'
 
 - name: Test and activate only the reviewed loopback routes
+  when: access_action in ['open', 'close']
   block:
     - name: Install private routes
       ansible.builtin.copy:
-        src: clyde.enabled
+        content: "{{ lookup('template', 'clyde.enabled.j2', template_vars={'calendar_route': ''}) }}"
         dest: /opt/glass-onion/clyde.enabled
         owner: root
         group: root

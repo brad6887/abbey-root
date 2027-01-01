@@ -63,11 +63,17 @@ def prepare(tmp):
         shutil.copyfile(APP/'dialogue.py',code/'dialogue.py')
         shutil.copyfile(BASE/'tests/clyde-dialogue-shell.py',code/'shell')
         (code/'shell').chmod(0o755)
+    shutil.copyfile(BASE/'tests/clyde-proxy.py',code/'probe.py')
+    identities(tmp)
+    credentials(private, roles)
+    render(tmp)
+
+
+def identities(tmp):
     # A private passwd mount gives non-root sshd and ssh a login name only in this namespace.
     privsep = pwd.getpwnam('sshd')
     lines = ['root:x:0:0:root:/root:/bin/false',
              f'sshd:x:{privsep.pw_uid}:{privsep.pw_gid}::/run/sshd:/bin/false']
-    shutil.copyfile(BASE/'tests/clyde-proxy.py',code/'probe.py')
     for role in roles+['proxy']:
         account = name+'-'+role
         for lookup in (pwd.getpwnam,grp.getgrnam):
@@ -89,7 +95,10 @@ def prepare(tmp):
         shell = f'/run/{name}-code/shell' if role == 'dialogue' and not real else '/bin/sh'
         lines.append(f'{role}:x:{uid}:{uid}::/:'+shell)
     (tmp/'passwd').write_text('\n'.join(lines)+'\n')
-    for role in roles:
+
+
+def credentials(private, keys):
+    for role in keys:
         run('/usr/bin/ssh-keygen','-q','-t','ed25519','-N','','-f',private/role)
     def public(role):
         return ' '.join((private/(role+'.pub')).read_text().split()[:2])
@@ -99,7 +108,11 @@ def prepare(tmp):
         if server == 'dialogue' and not real:
             options = 'restrict,from="127.0.0.1",command="clyde-dialogue-v1" '
         (private/(server+'.allowed')).write_text(options+public(client)+'\n')
-    variables = dict(real_models=real,ansible_python_interpreter='/usr/bin/python3',name=name,workspace=str(tmp),ids=ids,ports=ports,targets=targets,peers=peers)
+
+
+def render(tmp, **options):
+    variables = dict(**options, real_models=real, ansible_python_interpreter='/usr/bin/python3',
+                     name=name, workspace=str(tmp), ids=ids, ports=ports, targets=targets, peers=peers)
     runner = BASE/'.abbey/validation/contributor/venv/bin/ansible-playbook'
     cmd = [runner,'-i','localhost,','-c','local',BASE/'tests/clyde-fixture.yml','-e',json.dumps(variables)]
     (tmp/'ansible.cfg').write_text('[defaults]\n')
@@ -363,25 +376,45 @@ if __name__ == '__main__':
     offline = sys.argv[1:] == ['--offline-model-faults']
     real = offline or sys.argv[1:] == ['--fictional-real-models']
     rotate = sys.argv[1:] == ['--worker-lifecycle']
-    assert real or rotate or not sys.argv[1:]
-    with tempfile.TemporaryDirectory(prefix='clyde-',dir='/tmp') as directory:
+    if sys.argv[1:2] == ['--prepare-calendar']:
+        import clyde_calendar
+        if len(sys.argv) != 4:
+            raise SystemExit('usage: --prepare-calendar WORKER_VERIFY RELAY_HOST_PUB')
+        with tempfile.TemporaryDirectory(prefix='clyde-', dir='/tmp') as directory:
+            clyde_calendar.prepare_kiosk(sys.modules[__name__], Path(directory),
+                                         Path(sys.argv[2]), Path(sys.argv[3]))
+        sys.exit(0)
+    calendar = sys.argv[1:] == ['--calendar']
+    assert real or rotate or calendar or not sys.argv[1:]
+    if calendar:
+        roles.remove('dialogue')
+        del targets['worker']
+    parent = f'/run/user/{os.getuid()}' if calendar else '/tmp'
+    if calendar:
+        assert subprocess.check_output(['stat', '-f', '-c', '%T', parent]).strip() == b'tmpfs'
+    with tempfile.TemporaryDirectory(prefix='clyde-',dir=parent) as directory:
         tmp = Path(directory)
         try:
-            prepare(tmp)
+            if calendar:
+                import clyde_calendar
+                clyde_calendar.exercise(sys.modules[__name__], tmp)
+            else:
+                prepare(tmp)
             if real:
                 import clyde_models
                 trial = clyde_models.offline_faults if offline else clyde_models.exercise
                 trial(sys.modules[__name__],tmp)
             elif rotate:
                 lifecycle(tmp)
-            else:
+            elif not calendar:
                 exercise(tmp)
         finally:
             if started:
                 live = [r for r in reversed(started) if prop(r,'LoadState') != 'not-found']
                 if live:
                     ctl('stop',*live)
-            mount = Path('/run')/(name+'-code')
-            if mount.is_dir():
-                run('sudo','-n','rmdir',mount)
+            for suffix in ('code', 'web'):
+                mount = Path('/run')/(name+'-'+suffix)
+                if mount.is_dir():
+                    run('sudo','-n','rmdir',mount)
             assert not list(Path('/run').glob(name+'-*'))

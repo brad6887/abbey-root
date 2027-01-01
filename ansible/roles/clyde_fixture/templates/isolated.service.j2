@@ -1,22 +1,33 @@
+{% set portal = calendar_portal | default(false) %}
+{% set stage = '/run/' ~ name ~ '-stage' if portal else workspace %}
 [Unit]
 Description=Clyde isolated synthetic {{ item }}
+{% if not portal %}
 BindsTo={{ name }}-{{ item }}-uid.service
 After={{ name }}-{{ item }}-uid.service
+{% endif %}
 StartLimitIntervalSec=60
 StartLimitBurst=4
-{% if item != 'relay' %}
+{% set side = calendar_side | default('local') %}
+{% if item != 'relay' and side == 'local' %}
 JoinsNamespaceOf={{ name }}-relay.service
 After={{ name }}-relay.service
 {% endif %}
 
 [Service]
 Type=exec
+{% if portal %}
+DynamicUser=yes
+User={{ name }}-broker
+Group=www-data
+{% else %}
 User={{ ids[item] }}
 Group={{ ids[peers.get(item, item)] }}
+{% endif %}
 RuntimeDirectory={{ name }}-{{ item }}
 RuntimeDirectoryMode=0750
 UMask=0077
-Restart=on-failure
+Restart={{ 'no' if calendar_test | default(false) else 'on-failure' }}
 RestartSec=2
 TimeoutStopSec=8
 KillMode=mixed
@@ -31,7 +42,15 @@ ProtectHome=yes
 ProtectSystem=strict
 PrivateDevices=yes
 PrivateTmp=yes
+{% if side != 'local' and item in ['broker', 'relay'] %}
+IPAddressDeny=any
+IPAddressAllow={{ calendar_worker if item == 'broker' else calendar_kiosk }}/32
+{% else %}
 PrivateNetwork=yes
+{% endif %}
+{% if calendar_test | default(false) %}
+InaccessiblePaths=-/run/glass-calendar -/run/glass-calendar.sock -/etc/glass-calendar -/run/clyde-voice -/run/clyde-broker
+{% endif %}
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 ProtectKernelModules=yes
@@ -42,21 +61,35 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
 CapabilityBoundingSet=
 StandardOutput=null
 StandardError=null
+{% if portal %}
+BindReadOnlyPaths={{ stage }}/code:/run/{{ name }}-code
+{% else %}
 BindReadOnlyPaths={{ workspace }}/code:/run/{{ name }}-code {{ workspace }}/passwd:/etc/passwd
+{% endif %}
 {% if real_models | default(false) and item == 'worker' %}
 BindReadOnlyPaths={{ workspace }}/assets:/run/{{ name }}-code/assets
 Environment=HF_HUB_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
 {% elif real_models | default(false) and item == 'dialogue' %}
 BindReadOnlyPaths={{ workspace }}/entry:/run/{{ name }}-code/entry
 {% endif %}
-{% if item == 'proxy' %}
+{% if calendar_nginx | default(false) and item == 'proxy' %}
+BindReadOnlyPaths={{ workspace }}/app/dist:/run/{{ name }}-web
+ExecStart=/usr/bin/env /run/{{ name }}-code/nginx -e stderr -c /run/{{ name }}-code/nginx.conf
+{% elif calendar_test | default(false) and item != 'relay' %}
+{% if item == 'broker' %}
+LoadCredential=key:{{ stage }}/private/broker
+LoadCredential=pins:{{ stage }}/private/broker.pins
+LoadCredential=verify:{{ stage }}/private/verify
+{% endif %}
+ExecStart=/usr/bin/python3 -IB /run/{{ name }}-code/calendar_service.py {{ item }} {{ 'www-data' if portal else ids[peers.get(item, 'broker')] }} {{ calendar_worker if side == 'kiosk' else '127.0.0.1' }} {{ ports.relay }}
+{% elif item == 'proxy' %}
 ExecStart=/usr/bin/env /run/{{ name }}-code/nginx -e stderr -c /run/{{ name }}-code/nginx.conf
 {% elif item in peers %}
-LoadCredential=key:{{ workspace }}/private/{{ item }}
-LoadCredential=pins:{{ workspace }}/private/{{ item }}.pins
+LoadCredential=key:{{ stage }}/private/{{ item }}
+LoadCredential=pins:{{ stage }}/private/{{ item }}.pins
 ExecStart=/usr/bin/python3 -IB /run/{{ name }}-code/isolated_service.py {{ item }} {{ ids[peers[item]] }} {{ targets[item] }}@127.0.0.1 {{ ports[targets[item]] }}
 {% else %}
-LoadCredential=allowed:{{ workspace }}/private/{{ item }}.allowed
-LoadCredential=host:{{ workspace }}/private/{{ item }}
+LoadCredential=allowed:{{ stage }}/private/{{ item }}.allowed
+LoadCredential=host:{{ stage }}/private/{{ item }}
 ExecStart=/usr/sbin/sshd -D -e -f /run/{{ name }}-code/{{ item }}.conf
 {% endif %}

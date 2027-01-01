@@ -5,26 +5,81 @@
       - inventory_hostname == 'localhost'
       - ansible_connection == 'local'
       - name is match('^clyde-[0-9a-f]{10}$')
-      - workspace is match('^/tmp/clyde-[a-z0-9_]+$')
-      - ids.values() | unique | length == 5
-      - ids.values() | min >= 61184
+      - >-
+        workspace is match('^/tmp/clyde-[a-z0-9_]+$') or
+        (calendar_test | default(false) and workspace is match('^/run/user/[0-9]+/clyde-[a-z0-9_]+$'))
+      - not (calendar_test | default(false) and real_models | default(false))
+      - not (calendar_portal | default(false)) or calendar_side | default('local') == 'kiosk'
+      - calendar_portal | default(false) or ids.values() | unique | length == (4 if calendar_test | default(false) else 5)
+      - calendar_side | default('local') in ['local', 'kiosk', 'worker']
+      - calendar_side | default('local') == 'local' or calendar_test | default(false)
+      - calendar_portal | default(false) or ids.values() | min >= 61184
 
-- name: Render private loopback SSH entry points
+- name: Resolve the split rehearsal peers from Abbey inventory
+  ansible.builtin.set_fact:
+    calendar_worker: "{{ inventory.infrastructure.hosts['ubuntu-dev01'].ansible_host }}"
+    calendar_kiosk: "{{ inventory.portals.hosts['glass-onion'].ansible_host }}"
+  vars:
+    inventory: "{{ (lookup('file', playbook_dir + '/../ansible/inventory/hosts.yml') | from_yaml).all.children }}"
+  when: calendar_side | default('local') != 'local'
+
+- name: Prepare split public trust inputs
+  when: calendar_side | default('local') != 'local'
+  block:
+    - name: Require one bare Ed25519 public key
+      ansible.builtin.assert:
+        that:
+          - calendar_peer_key is match('^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}\Z')
+
+    - name: Keep trust inputs private
+      ansible.builtin.file:
+        path: "{{ workspace }}/private"
+        state: directory
+        mode: '0700'
+
+    - name: Bind the authenticated peer to the inventory address
+      ansible.builtin.copy:
+        dest: "{{ workspace }}/private/{{ 'relay.allowed' if calendar_side == 'worker' else 'broker.pins' }}"
+        mode: '0600'
+        content: |
+          {% if calendar_side == 'worker' %}
+          restrict,from="{{ calendar_kiosk }}" {{ calendar_peer_key }}
+          {% else %}
+          [{{ calendar_worker }}]:{{ ports.relay }} {{ calendar_peer_key }}
+          {% endif %}
+
+- name: Render private SSH entry points
   ansible.builtin.template:
     src: sshd.conf.j2
     dest: "{{ workspace }}/code/{{ item }}.conf"
     mode: '0644'
-  loop: [relay, dialogue]
+  when: calendar_side | default('local') != 'kiosk'
+  loop: "{{ ['relay'] if calendar_test | default(false) else ['relay', 'dialogue'] }}"
 
 - name: Render units for transient verification
+  when: calendar_side | default('local') == 'local' or (calendar_side == 'kiosk') == (item in ['broker', 'proxy'])
   ansible.builtin.template:
     src: isolated.service.j2
     dest: "{{ workspace }}/{{ name }}-{{ item }}.service"
     mode: '0644'
-  loop: [relay, dialogue, worker, broker, proxy]
+  loop: >-
+    {{ ['broker'] if calendar_portal | default(false) else
+       ['relay', 'worker', 'broker', 'proxy'] if calendar_test | default(false)
+       else ['relay', 'dialogue', 'worker', 'broker', 'proxy'] }}
 
 - name: Render exact synthetic nginx routes
   ansible.builtin.template:
     src: nginx.conf.j2
     dest: "{{ workspace }}/code/nginx.conf"
     mode: '0644'
+  when: not calendar_test | default(false)
+
+- name: Render the actual kiosk include and its voice-only rollback
+  ansible.builtin.template:
+    src: "{{ role_path }}/../clyde_access/templates/clyde.enabled.j2"
+    dest: "{{ workspace }}/code/{{ item }}.routes"
+    mode: '0644'
+  vars:
+    calendar_route: "{{ name if item == 'calendar' else '' }}"
+  loop: [voice, calendar]
+  when: calendar_nginx | default(false)

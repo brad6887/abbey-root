@@ -1,9 +1,9 @@
-ListenAddress 127.0.0.1
+ListenAddress {{ calendar_worker if calendar_side | default('local') == 'worker' else '127.0.0.1' }}
 Port {{ ports[item] }}
 HostKey /run/credentials/{{ name }}-{{ item }}.service/host
 PidFile /run/{{ name }}-{{ item }}/pid
 AuthorizedKeysFile /run/credentials/{{ name }}-{{ item }}.service/allowed
-AllowUsers {{ item }}
+AllowUsers {{ item }}{{ '@' + calendar_kiosk if calendar_side | default('local') == 'worker' else '' }}
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 AuthenticationMethods publickey
@@ -16,6 +16,8 @@ MaxSessions 1
 MaxStartups 3
 LoginGraceTime 5
 LogLevel ERROR
-{% if item != 'dialogue' or real_models | default(false) %}
+{% if calendar_test | default(false) %}
+ForceCommand /usr/bin/python3 -IB /run/{{ name }}-code/calendar_service.py relay {{ ids.worker }}
+{% elif item != 'dialogue' or real_models | default(false) %}
 ForceCommand /usr/bin/python3 -IB /run/{{ name }}-code/isolated_service.py {{ 'voice' if item == 'relay' else 'dialogue' }} /run/{{ name }}-{{ item }} /run/{{ name }}-worker/request.sock
 {% endif %}

@@ -1,0 +1,25 @@
+---
+- name: Test syntax as the portal identity
+  ansible.builtin.command: runuser -u www-data -- /usr/sbin/nginx -t -e stderr -c /opt/glass-onion/nginx.conf
+  changed_when: false
+
+- name: Reload only after validation
+  ansible.builtin.systemd_service:
+    name: glass-onion
+    state: reloaded
+  when: route_switch.changed or force_calendar_reload | default(false)
+
+- name: Verify the active include without loading a browser or reading a snapshot
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/clyde-calendar/
+    method: HEAD
+    use_proxy: false
+    use_netrc: false
+    follow_redirects: none
+    timeout: 2
+  register: calendar_head
+  until: >-
+    calendar_head.status == 200 and
+    calendar_head.x_clyde_calendar | default('') == expected_calendar
+  retries: 4
+  delay: 1

@@ -3,7 +3,8 @@
   ansible.builtin.assert:
     that:
       - >-
-        (inventory_hostname == 'glass-onion' and access_action in ['broker','start','stop','open','close'])
+        (inventory_hostname == 'glass-onion' and access_action in
+         ['broker','start','stop','open','close','calendar-open','calendar-close'])
         or (inventory_hostname == 'ubuntu-dev01' and access_action in ['relay','revoke'])
 
 - name: Verify reviewed broker and relay export
@@ -79,4 +80,4 @@
   when: access_action in ['start','stop']
 
 - ansible.builtin.include_tasks: route.yml
-  when: access_action in ['open','close']
+  when: access_action in ['open','close','calendar-open','calendar-close']

@@ -1,0 +1,101 @@
+---
+- name: Require the reviewed portal and a specific temporary broker
+  ansible.builtin.assert:
+    that:
+      - calendar_instance is match('^clyde-[0-9a-f]{10}\Z')
+      - portal_config.stat.checksum == lookup('file', role_path ~ '/../portal/files/nginx.conf', rstrip=false) | hash('sha256')
+
+- name: Render both sides of the calendar switch
+  ansible.builtin.set_fact:
+    voice_routes: "{{ lookup('template', 'clyde.enabled.j2', template_vars={'calendar_route': ''}) }}"
+    calendar_routes: "{{ lookup('template', 'clyde.enabled.j2', template_vars={'calendar_route': calendar_instance}) }}"
+
+- name: Refuse missing, foreign or modified admission rules
+  ansible.builtin.stat:
+    path: /opt/glass-onion/clyde.enabled
+    checksum_algorithm: sha256
+  register: current_routes
+  failed_when: >-
+    not current_routes.stat.isreg | default(false) or current_routes.stat.uid != 0 or
+    current_routes.stat.mode != '0644' or current_routes.stat.checksum not in
+    [voice_routes | hash('sha256'), calendar_routes | hash('sha256')]
+
+- name: Validate calendar prerequisites only when opening
+  when: access_action == 'calendar-open'
+  block:
+    - name: Require a reviewed kiosk asset manifest
+      ansible.builtin.assert:
+        that:
+          - calendar_files is mapping
+          - "'index.html' in calendar_files"
+          - calendar_files.keys() | select('match', '^assets/[A-Za-z0-9_-]+[.]js\Z') | list | length > 0
+          - calendar_files.keys() | reject('match', '^(index[.]html|assets/[A-Za-z0-9_-]+[.](css|js))\Z') | list | length == 0
+
+    - name: Require the dedicated broker directory, socket and portal group
+      ansible.builtin.stat:
+        path: "/run/{{ calendar_instance }}-broker{{ item }}"
+      loop: ['', /request.sock]
+      register: calendar_socket
+      failed_when: >-
+        not calendar_socket.stat.exists or
+        calendar_socket.stat.pw_name != calendar_instance ~ '-broker' or calendar_socket.stat.gr_name != 'www-data' or
+        (item == '' and (not calendar_socket.stat.isdir or calendar_socket.stat.mode != '0750')) or
+        (item != '' and (not calendar_socket.stat.issock or calendar_socket.stat.mode != '0660'))
+
+    - name: Require the reviewed, root-owned kiosk build
+      ansible.builtin.stat:
+        path: "/run/{{ calendar_instance }}-web/{{ item }}"
+        checksum_algorithm: sha256
+      loop: "{{ ['', 'assets'] + (calendar_files.keys() | list) }}"
+      register: calendar_web
+      failed_when: >-
+        not calendar_web.stat.exists or calendar_web.stat.uid != 0 or
+        (item not in calendar_files and (not calendar_web.stat.isdir or calendar_web.stat.mode != '0755')) or
+        (item in calendar_files and (not calendar_web.stat.isreg or calendar_web.stat.mode != '0644' or
+        calendar_web.stat.checksum != calendar_files[item]))
+
+    - name: Refuse extra public assets and nested paths
+      ansible.builtin.find:
+        paths: "/run/{{ calendar_instance }}-web"
+        recurse: true
+        hidden: true
+        file_type: any
+      register: calendar_assets
+      failed_when: calendar_assets.matched != (calendar_files | length) + 1
+
+- name: Apply only the reviewed calendar change
+  block:
+    - name: Switch the single portal include atomically
+      ansible.builtin.copy:
+        content: "{{ calendar_routes if access_action == 'calendar-open' else voice_routes }}"
+        dest: /opt/glass-onion/clyde.enabled
+        owner: root
+        group: root
+        mode: '0644'
+      register: route_switch
+
+    - name: Validate and confirm the requested route
+      ansible.builtin.include_tasks: calendar_reload.yml
+      vars:
+        expected_calendar: "{{ calendar_instance if access_action == 'calendar-open' else '' }}"
+      when: not ansible_check_mode
+  rescue:
+    - name: Restore the known voice include even if the broker disappeared
+      ansible.builtin.copy:
+        content: "{{ voice_routes }}"
+        dest: /opt/glass-onion/clyde.enabled
+        owner: root
+        group: root
+        mode: '0644'
+      when: not ansible_check_mode
+
+    - name: Verify the voice-only fallback
+      ansible.builtin.include_tasks: calendar_reload.yml
+      vars:
+        expected_calendar: ''
+        force_calendar_reload: true
+      when: not ansible_check_mode
+
+    - name: Report failed calendar switch
+      ansible.builtin.fail:
+        msg: Calendar switch failed. Check the portal and voice-only fallback before proceeding.

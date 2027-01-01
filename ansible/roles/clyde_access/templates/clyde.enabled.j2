@@ -1,24 +1,43 @@
         add_header Permissions-Policy "microphone=(self)" always;
         add_header X-Frame-Options DENY always;
-        location = /api/clyde/challenge {
+{% for endpoint in ['challenge', 'turn'] + (['calendar'] if calendar_route else []) %}
+{% if endpoint == 'calendar' %}
+        location @clyde_calendar {
+            # Named dispatch preserves POST and the original URI. Cap before proxying.
+            if ($content_length !~ "^(0|[1-9][0-9]?|[1-4][0-9][0-9]|50[0-9]|51[0-2])$") { return 413; }
+            client_max_body_size 512;
+{% else %}
+        location = /api/clyde/{{ endpoint }} {
             if ($request_uri != $uri) { return 400; }
             if ($request_method != POST) { return 405; }
             if ($http_host != "127.0.0.1:8080") { return 403; }
             if ($http_origin != "http://127.0.0.1:8080") { return 403; }
             if ($http_sec_fetch_site != same-origin) { return 403; }
+{% if not calendar_route %}
             if ($http_x_clyde != talk) { return 403; }
+{% endif %}
             if ($content_type != application/json) { return 403; }
             if ($http_transfer_encoding != "") { return 400; }
             if ($content_length = "") { return 400; }
             if ($http_content_encoding != "") { return 400; }
             if ($http_cookie != "") { return 403; }
             if ($http_authorization != "") { return 403; }
+{% if calendar_route %}
+            error_page 418 = @clyde_calendar;
+            if ($http_x_clyde = calendar) { return 418; }
+            if ($http_x_clyde != talk) { return 403; }
+{% endif %}
             client_max_body_size 680000;
+{% endif %}
             client_body_timeout 3s;
             proxy_http_version 1.1;
             proxy_set_header Host $http_host;
             proxy_set_header Content-Length $content_length;
+{% if endpoint == 'calendar' %}
+            proxy_pass http://unix:/run/{{ calendar_route }}-broker/request.sock;
+{% else %}
             proxy_pass http://unix:/run/clyde-broker/request.sock;
+{% endif %}
             proxy_buffering off;
             proxy_request_buffering off;
             proxy_max_temp_file_size 0;
@@ -27,34 +46,21 @@
             proxy_connect_timeout 2s;
             proxy_hide_header Cache-Control;
             proxy_hide_header Set-Cookie;
-            proxy_read_timeout 65s;
+            proxy_read_timeout {{ 7 if endpoint == 'calendar' else 65 }}s;
         }
-        location = /api/clyde/turn {
-            if ($request_uri != $uri) { return 400; }
-            if ($request_method != POST) { return 405; }
-            if ($http_host != "127.0.0.1:8080") { return 403; }
-            if ($http_origin != "http://127.0.0.1:8080") { return 403; }
-            if ($http_sec_fetch_site != same-origin) { return 403; }
-            if ($http_x_clyde != talk) { return 403; }
-            if ($content_type != application/json) { return 403; }
-            if ($http_transfer_encoding != "") { return 400; }
-            if ($content_length = "") { return 400; }
-            if ($http_content_encoding != "") { return 400; }
-            if ($http_cookie != "") { return 403; }
-            if ($http_authorization != "") { return 403; }
-            client_max_body_size 680000;
-            client_body_timeout 3s;
-            proxy_http_version 1.1;
-            proxy_set_header Host $http_host;
-            proxy_set_header Content-Length $content_length;
-            proxy_pass http://unix:/run/clyde-broker/request.sock;
-            proxy_buffering off;
-            proxy_request_buffering off;
-            proxy_max_temp_file_size 0;
-            proxy_ignore_client_abort off;
-            proxy_next_upstream off;
-            proxy_connect_timeout 2s;
-            proxy_hide_header Cache-Control;
-            proxy_hide_header Set-Cookie;
-            proxy_read_timeout 65s;
+{% endfor %}
+{% if calendar_route %}
+        location = /clyde-calendar/ {
+            root /run/{{ calendar_route }}-web;
+            try_files /index.html =404;
+            disable_symlinks on;
+            add_header X-Clyde-Calendar "{{ calendar_route }}" always;
+            add_header Cache-Control no-store always;
+            add_header Permissions-Policy "microphone=()" always;
+            add_header X-Frame-Options DENY always;
         }
+        location ^~ /clyde-calendar/assets/ {
+            alias /run/{{ calendar_route }}-web/assets/;
+            disable_symlinks on;
+        }
+{% endif %}
