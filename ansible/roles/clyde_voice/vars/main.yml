@@ -1,0 +1,4 @@
+---
+voice_base_unit: "{{ lookup('file', role_path ~ '/files/clyde-voice.service', rstrip=false) }}"
+voice_calendar_unit: "{{ voice_base_unit | replace('ExecStart=', 'Environment=CLYDE_CALENDAR_SOURCE=live\nLoadCredential=calendar-sign:clyde-calendar-sign\nExecStart=') }}"
+voice_selected_unit: "{{ voice_calendar_unit if calendar_managed | default(false) else voice_base_unit }}"

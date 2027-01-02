@@ -13,6 +13,11 @@ RuntimeDirectoryMode=0750
 UMask=0077
 LoadCredential=key:/etc/clyde-broker/{{ clyde_generation }}/key
 LoadCredential=pins:/etc/clyde-broker/{{ clyde_generation }}/pins
+{% if calendar_managed | default(false) %}
+Environment=CLYDE_CALENDAR_SOURCE=live
+LoadCredential=calendar-key:clyde-calendar-key
+LoadCredential=calendar-verify:clyde-calendar-verify
+{% endif %}
 ExecStart=/usr/bin/python3 -IB /usr/local/libexec/clyde-broker/isolated_service.py managed-broker
 Restart=on-failure
 RestartSec=5

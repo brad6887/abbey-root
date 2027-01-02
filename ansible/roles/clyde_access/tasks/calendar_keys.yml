@@ -1,0 +1,25 @@
+---
+- name: Check the local credential tools and cryptography dependency
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -IB, -c, "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey"]
+  check_mode: false
+  changed_when: false
+
+- name: Require the independently verified worker public pin
+  ansible.builtin.assert:
+    that:
+      - calendar_pin is match('^[0-9a-f]{64}\Z')
+  when: inventory_hostname == 'glass-onion'
+
+- name: Prepare stable endpoint credentials locally without key transfer
+  ansible.builtin.script:
+    cmd: "calendar_keys.py {{ 'broker' if inventory_hostname == 'glass-onion' else 'worker' }} prepare {{ calendar_pin if inventory_hostname == 'glass-onion' else '' }}"
+    executable: /usr/bin/python3 -IB
+  register: prepared_keys
+  changed_when: "'created' in prepared_keys.stdout_lines"
+  when: not ansible_check_mode
+
+- name: Show only the public pin or the public SSH grant
+  ansible.builtin.debug:
+    msg: "{{ prepared_keys.stdout_lines | last }}"
+  when: not ansible_check_mode

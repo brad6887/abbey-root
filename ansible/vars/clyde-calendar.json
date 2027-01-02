@@ -1,0 +1,22 @@
+{
+  "calendar_managed": true,
+  "voice_projects": true,
+  "access_release": "81932a432d6cd69dd770c5ba2ab96375f53e259d",
+  "access_manifest": {
+    "calendar_transport.py": "d10e7d841402e6db1e9b6922d74d320d0fb6d9cb749c45809e3b39200a386bcc",
+    "conversation.py": "fe9a1bf8a3a0801883f1b11c80a26990b6a927778c35a5085bbe3fa6faf34efe",
+    "isolated_service.py": "d6c89c4792998fa23cb893aeaa1719f6f9d5c3b8b11f9031847567b452aab767",
+    "transport.py": "c99a706b58db449926e7362880ed4a530a5fe27942814535bdb0f800c0e737f5"
+  },
+  "voice_release": "81932a432d6cd69dd770c5ba2ab96375f53e259d",
+  "voice_manifest": {
+    "calendar_transport.py": "d10e7d841402e6db1e9b6922d74d320d0fb6d9cb749c45809e3b39200a386bcc",
+    "conversation.py": "fe9a1bf8a3a0801883f1b11c80a26990b6a927778c35a5085bbe3fa6faf34efe",
+    "isolated_service.py": "d6c89c4792998fa23cb893aeaa1719f6f9d5c3b8b11f9031847567b452aab767",
+    "model_turn.py": "2d95e899a7cbf0acd659f3c766a80efa38d2bf21820e648e32df3757f44dfa58",
+    "piper_audio.py": "5374023c492fc8e5c9a870b50831685704b43220b0888f1a77645b630f6b2035",
+    "project_bundle.py": "22c93c0c95c2b67604509baf41c13db49e0d00ef14f4c1f765da35075b2e0689",
+    "project_text.py": "c950b834ca1174c2075088d015f53f375f9f3003957d73702ba2fd1a8e589ff3",
+    "transport.py": "c99a706b58db449926e7362880ed4a530a5fe27942814535bdb0f800c0e737f5"
+  }
+}

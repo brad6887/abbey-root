@@ -25,7 +25,7 @@
 
 - name: Install only the system unit
   ansible.builtin.copy:
-    src: clyde-voice.service
+    content: "{{ voice_selected_unit }}"
     dest: /etc/systemd/system/clyde-voice.service
     owner: root
     group: root

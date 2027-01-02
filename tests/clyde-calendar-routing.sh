@@ -2,7 +2,7 @@
 # Exercise the actual route transactions on a disconnected foreground nginx.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-docker run --rm --network none --entrypoint /bin/bash -i \
+docker run --rm -e MANAGED_ONLY --network none --entrypoint /bin/bash -i \
   -v "$PWD/ansible/roles:/source:ro" \
   -v "$(realpath -e "${1:?extracted nginx}"):/usr/sbin/nginx:ro" \
   -v "$(realpath -e "${2:?mime.types}"):/etc/nginx/mime.types:ro" \
@@ -26,6 +26,10 @@ useradd --system --no-create-home clyde-broker
 
 # No systemd in the container. Substitute only the service manager's HUP.
 cat >/tmp/reload <<'SH'
+if test -f /tmp/fail-managed; then
+  rm /tmp/fail-managed
+  exit 1
+fi
 if test -f /tmp/fail-page; then
   chmod 600 /run/clyde-1234567890-web/index.html
   rm /tmp/fail-page
@@ -52,18 +56,18 @@ cat >/tmp/respond.py <<'PY'
 import http.server, os, shutil, socketserver, threading
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
-        self.send_response(204)
+        self.send_response(400 if self.headers['Content-Length']=='2' else 204)
         self.send_header('X-Test-Route',self.server.purpose)
         self.end_headers()
     def log_message(self,*args):
         pass
-for purpose,user in [('talk','clyde-broker'),('calendar','clyde-1234567890-broker')]:
+for purpose,user in [('talk','clyde-broker'),('calendar','clyde-1234567890-broker'),('managed','clyde-broker')]:
     root='/run/'+user
-    os.mkdir(root,0o750)
+    os.makedirs(root,0o750,exist_ok=True)
     shutil.chown(root,user,'www-data')
-    path=root+'/request.sock'
+    path=root+('/calendar.sock' if purpose=='managed' else '/request.sock')
     server=socketserver.UnixStreamServer(path,Handler)
-    server.purpose=purpose
+    server.purpose='calendar' if purpose=='managed' else purpose
     os.chmod(path,0o660)
     shutil.chown(path,user,'www-data')
     threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -115,6 +119,35 @@ for attempt in {1..30}; do
   sleep .1
 done
 python3 /tmp/probe.py off
+echo fixture > /srv/glass-onion/current/release.json
+sha=$(sha256sum /srv/glass-onion/current/release.json | cut -d' ' -f1)
+enable() { play calendar-enable -e "calendar_manifest_sha256=$sha" "$@"; }
+denied calendar-enable -e calendar_manifest_sha256=wrong
+enable --check
+cmp "$routes" /tmp/ordinary
+enable
+python3 /tmp/probe.py on
+if grep -q '/clyde-calendar/' "$routes"; then exit 1; fi
+grep -q '/run/clyde-broker/calendar.sock' "$routes"
+enable
+grep -q 'changed=0' /tmp/log
+denied close
+denied open
+denied calendar-close
+mv /run/clyde-broker/calendar.sock /run/hidden.sock
+play calendar-disable
+cmp "$routes" /tmp/ordinary
+python3 /tmp/probe.py off
+play calendar-disable
+grep -q 'changed=0' /tmp/log
+denied calendar-enable -e "calendar_manifest_sha256=$sha"
+mv /run/hidden.sock /run/clyde-broker/calendar.sock
+touch /tmp/fail-managed
+denied calendar-enable -e "calendar_manifest_sha256=$sha"
+grep -q 'rescued=1' /tmp/log
+cmp "$routes" /tmp/ordinary
+python3 /tmp/probe.py off
+if test "${MANAGED_ONLY:-}" = 1; then echo 'Managed routing passed'; exit 0; fi
 play calendar-open --check
 cmp "$routes" /tmp/ordinary
 denied calendar-open -e calendar_instance=invalid

@@ -1,0 +1,31 @@
+#!/usr/bin/python3 -IB
+"""Export only the pinned service modules from a local Glass Onion clone."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+pin = json.loads((Path(__file__).resolve().parents[2]/'ansible/vars/clyde-calendar.json').read_text())
+rev = pin['voice_release']
+files = pin['voice_manifest']
+if rev != pin['access_release'] or not pin['access_manifest'].items() <= files.items():
+    sys.exit('Inconsistent calendar release')
+checkout, directory = map(Path, sys.argv[1:])
+with tempfile.TemporaryDirectory(dir=directory) as tmp:
+    for name, digest in files.items():
+        if Path(name).name != name or not name.endswith('.py'):
+            sys.exit('Invalid module name')
+        data = subprocess.check_output(['git', '-C', checkout, 'show', f'{rev}:voice/{name}'])
+        if hashlib.sha256(data).hexdigest() != digest:
+            sys.exit('Unexpected module digest')
+        (Path(tmp)/name).write_bytes(data)
+    target = directory/rev
+    if target.exists():
+        if target.is_symlink() or {p.name for p in target.iterdir()} != set(files) or any(
+                (target/n).is_symlink() or (target/n).read_bytes() != (Path(tmp)/n).read_bytes() for n in files):
+            sys.exit('Conflicting export')
+    else:
+        Path(tmp).rename(target)
+print(target)

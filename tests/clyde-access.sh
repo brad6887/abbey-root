@@ -2,11 +2,17 @@
 # Run the real access tasks only in a disposable, disconnected contributor image.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-docker run --rm --network none --entrypoint /bin/bash -i \
+export_root=$(mktemp -d)
+trap 'rm -rf -- "$export_root"' EXIT
+scripts/portal/calendar-export ../glass-onion "$export_root"
+mkdir "$export_root/units"
+docker run --rm -v "$export_root/units:/units" -v "$export_root:/export:ro" -v "$PWD/ansible/vars:/vars:ro" \
+  -v "$PWD/tests/clyde-managed-guest.sh:/guest.sh:ro" --network none --entrypoint /bin/bash -i \
   -v "$PWD/ansible/roles:/roles:ro" -v "$PWD/../glass-onion/voice:/voice:ro" \
   abbey-contributor-test:local -se <<'GUEST'
 set -eu
 export ANSIBLE_ROLES_PATH=/roles ANSIBLE_NOCOLOR=1
+export ANSIBLE_PIPELINING=1 ANSIBLE_GATHERING=explicit
 rev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 exportdir=/var/lib/abbey/clyde/$rev
 mkdir -p "$exportdir" /etc/clyde /opt/clyde/voice /etc/tmpfiles.d
@@ -49,10 +55,9 @@ grep -q 'changed=0' /tmp/log
 grant=/var/lib/clyde-relay/.ssh/authorized_keys
 grep -q '^restrict,from="192.0.2.10",command="clyde-voice-v1" ssh-ed25519 ' "$grant"
 if runuser -u clyde-relay -- /usr/local/libexec/clyde-relay/login -c id; then exit 1; fi
+cp -r /export/???????????????????????????????????????? /var/lib/abbey/clyde/
+source /guest.sh
 run_role ubuntu-dev01 revoke
 test ! -e "$grant"
 GUEST
-work=$(mktemp -d)
-trap 'rm -f "$work/clyde-broker.service"; rmdir "$work"' EXIT
-sed 's/{{ clyde_generation }}/0000000000000000/g' ansible/roles/clyde_access/templates/clyde-broker.service.j2 >"$work/clyde-broker.service"
-systemd-analyze verify "$work/clyde-broker.service" ansible/roles/clyde_voice/files/clyde-voice.service
+systemd-analyze verify "$export_root/units/clyde-broker.service" "$export_root/units/clyde-voice.service"

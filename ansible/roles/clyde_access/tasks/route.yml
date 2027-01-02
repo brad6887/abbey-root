@@ -9,9 +9,24 @@
     portal_config.stat.checksum not in ['7db54bf2af8efa23f613294644991c5efc9930b2804ef29c348db07c220e1b47',
     lookup('file', role_path ~ '/../portal/files/nginx.conf', rstrip=false) | hash('sha256')]
 
+- name: Refuse ordinary open or close over a calendar or foreign include
+  ansible.builtin.stat:
+    path: /opt/glass-onion/clyde.enabled
+    checksum_algorithm: sha256
+  register: prior_gate
+  failed_when: >-
+    prior_gate.stat.exists and (not prior_gate.stat.isreg or prior_gate.stat.uid != 0 or
+    prior_gate.stat.checksum != lookup('template', 'clyde.enabled.j2',
+    template_vars={'calendar_route': ''}) | hash('sha256'))
+  when: access_action in ['open','close']
+
 - name: Switch only the calendar addition to the voice routes
   ansible.builtin.include_tasks: calendar.yml
-  when: access_action in ['calendar-open', 'calendar-close']
+  vars:
+    managed_switch: "{{ access_action in ['calendar-enable','calendar-disable'] }}"
+    calendar_target: "{{ 'managed' if managed_switch else calendar_instance }}"
+    opening: "{{ access_action in ['calendar-open','calendar-enable'] }}"
+  when: access_action in ['calendar-open','calendar-close','calendar-enable','calendar-disable']
 
 - name: Verify socket readiness before routing
   ansible.builtin.stat:

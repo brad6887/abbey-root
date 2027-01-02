@@ -1,14 +1,14 @@
 ---
-- name: Require the reviewed portal and a specific temporary broker
+- name: Require the reviewed portal and an explicit calendar target
   ansible.builtin.assert:
     that:
-      - calendar_instance is match('^clyde-[0-9a-f]{10}\Z')
+      - managed_switch or calendar_instance is match('^clyde-[0-9a-f]{10}\Z')
       - portal_config.stat.checksum == lookup('file', role_path ~ '/../portal/files/nginx.conf', rstrip=false) | hash('sha256')
 
 - name: Render both sides of the calendar switch
   ansible.builtin.set_fact:
     voice_routes: "{{ lookup('template', 'clyde.enabled.j2', template_vars={'calendar_route': ''}) }}"
-    calendar_routes: "{{ lookup('template', 'clyde.enabled.j2', template_vars={'calendar_route': calendar_instance}) }}"
+    calendar_routes: "{{ lookup('template', 'clyde.enabled.j2', template_vars={'calendar_route': calendar_target}) }}"
 
 - name: Refuse missing, foreign or modified admission rules
   ansible.builtin.stat:
@@ -19,6 +19,26 @@
     not current_routes.stat.isreg | default(false) or current_routes.stat.uid != 0 or
     current_routes.stat.mode != '0644' or current_routes.stat.checksum not in
     [voice_routes | hash('sha256'), calendar_routes | hash('sha256')]
+
+- name: Check both managed sockets and the reviewed deployed release
+  when: access_action == 'calendar-enable'
+  block:
+    - name: Verify broker sockets
+      ansible.builtin.stat:
+        path: "/run/clyde-broker/{{ item }}.sock"
+      loop: [request, calendar]
+      register: managed_socket
+      failed_when: >-
+        not managed_socket.stat.issock | default(false) or managed_socket.stat.mode != '0660' or
+        managed_socket.stat.pw_name != 'clyde-broker' or managed_socket.stat.gr_name != 'www-data'
+    - name: Check the installed manifest against the approved calendar build
+      ansible.builtin.stat:
+        path: /srv/glass-onion/current/release.json
+        checksum_algorithm: sha256
+      register: managed_release
+      failed_when: >-
+        not managed_release.stat.isreg | default(false) or
+        managed_release.stat.checksum != calendar_manifest_sha256
 
 - name: Validate calendar prerequisites only when opening
   when: access_action == 'calendar-open'
@@ -67,7 +87,7 @@
   block:
     - name: Switch the single portal include atomically
       ansible.builtin.copy:
-        content: "{{ calendar_routes if access_action == 'calendar-open' else voice_routes }}"
+        content: "{{ calendar_routes if opening else voice_routes }}"
         dest: /opt/glass-onion/clyde.enabled
         owner: root
         group: root
@@ -77,7 +97,7 @@
     - name: Validate and confirm the requested route
       ansible.builtin.include_tasks: calendar_reload.yml
       vars:
-        expected_calendar: "{{ calendar_instance if access_action == 'calendar-open' else '' }}"
+        expected_calendar: "{{ calendar_target if opening else '' }}"
       when: not ansible_check_mode
   rescue:
     - name: Restore the known voice include even if the broker disappeared

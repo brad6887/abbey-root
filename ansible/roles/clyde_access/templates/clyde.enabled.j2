@@ -34,7 +34,7 @@
             proxy_set_header Host $http_host;
             proxy_set_header Content-Length $content_length;
 {% if endpoint == 'calendar' %}
-            proxy_pass http://unix:/run/{{ calendar_route }}-broker/request.sock;
+            proxy_pass http://unix:/run/{{ 'clyde-broker/calendar.sock' if calendar_route == 'managed' else calendar_route ~ '-broker/request.sock' }};
 {% else %}
             proxy_pass http://unix:/run/clyde-broker/request.sock;
 {% endif %}
@@ -49,7 +49,7 @@
             proxy_read_timeout {{ 7 if endpoint == 'calendar' else 65 }}s;
         }
 {% endfor %}
-{% if calendar_route %}
+{% if calendar_route and calendar_route != 'managed' %}
         location = /clyde-calendar/ {
             root /run/{{ calendar_route }}-web;
             try_files /index.html =404;

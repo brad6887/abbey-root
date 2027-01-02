@@ -1,0 +1,47 @@
+---
+- name: Inspect current relay access before replacing grants
+  ansible.builtin.stat:
+    path: /var/lib/clyde-relay/.ssh/authorized_keys
+  register: relay_file
+  failed_when: >-
+    relay_file.stat.exists and (not relay_file.stat.isreg or relay_file.stat.uid != 0
+    or relay_file.stat.mode != '0640' or relay_file.stat.nlink != 1)
+
+- name: Read the existing public grants
+  ansible.builtin.slurp:
+    src: /var/lib/clyde-relay/.ssh/authorized_keys
+  register: grant_text
+  when: relay_file.stat.exists
+  no_log: true
+
+- name: Require reviewed voice and calendar identities for a dual grant
+  ansible.builtin.assert:
+    that:
+      - broker_public is match('^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}\Z')
+      - calendar_public is match('^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}\Z')
+      - broker_public != calendar_public
+      - hostvars['glass-onion'].ansible_host is match('^[0-9]{1,3}([.][0-9]{1,3}){3}\Z')
+  when: access_action == 'calendar-revoke' or (access_action == 'relay' and calendar_managed | default(false))
+  no_log: true
+
+- name: Refuse implicit removal or replacement of an existing voice or calendar grant
+  ansible.builtin.assert:
+    that:
+      - >-
+        (existing in [[voice_grant], [voice_grant, calendar_grant]] if dual else
+        'clyde-calendar-v1' not in (existing | join(' ')))
+  vars:
+    existing: "{{ (grant_text.content | default('') | b64decode).splitlines() }}"
+    dual: "{{ access_action == 'calendar-revoke' or (access_action == 'relay' and calendar_managed | default(false)) }}"
+  no_log: true
+
+- name: Remove only the calendar grant and retain the verified voice key
+  ansible.builtin.copy:
+    dest: /var/lib/clyde-relay/.ssh/authorized_keys
+    content: "{{ voice_grant }}"
+    owner: root
+    group: clyde-relay
+    mode: '0640'
+  diff: false
+  no_log: true
+  when: access_action == 'calendar-revoke'

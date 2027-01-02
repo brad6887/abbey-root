@@ -4,8 +4,39 @@
     that:
       - >-
         (inventory_hostname == 'glass-onion' and access_action in
-         ['broker','start','stop','open','close','calendar-open','calendar-close'])
-        or (inventory_hostname == 'ubuntu-dev01' and access_action in ['relay','revoke'])
+         ['broker','start','stop','open','close','calendar-open','calendar-close','calendar-enable','calendar-disable','calendar-keys','calendar-status'])
+        or (inventory_hostname == 'ubuntu-dev01' and access_action in ['relay','revoke','calendar-keys','calendar-revoke','calendar-status'])
+      - (calendar_managed | default(false)) is boolean
+
+- ansible.builtin.include_tasks: calendar_keys.yml
+  when: access_action == 'calendar-keys'
+
+- ansible.builtin.include_tasks: grants.yml
+  when: access_action in ['relay','revoke','calendar-revoke']
+
+- name: Require a matching broker credential and distinct voice identity
+  when: access_action == 'broker' and calendar_managed | default(false)
+  block:
+    - ansible.builtin.assert:
+        that:
+          - calendar_pin is match('^[0-9a-f]{64}\Z')
+          - calendar_public != broker_public
+          - clyde_generation is match('^[0-9a-f]{16}\Z')
+    - name: Confirm prepared broker key and signing pin
+      ansible.builtin.script:
+        cmd: "calendar_keys.py broker verify {{ calendar_pin }}"
+        executable: /usr/bin/python3 -IB
+      check_mode: false
+      changed_when: false
+      register: checked_broker
+      failed_when: checked_broker.rc != 0 or checked_broker.stdout | trim != calendar_public
+    - name: Verify selected voice identity before installation
+      ansible.builtin.command:
+        argv: [/usr/bin/ssh-keygen, -y, -P, '', -f, "/etc/clyde-broker/{{ clyde_generation }}/key"]
+      check_mode: false
+      changed_when: false
+      register: checked_voice
+      failed_when: checked_voice.rc != 0 or checked_voice.stdout.split()[:2] != broker_public.split()
 
 - name: Verify reviewed broker and relay export
   when: access_action in ['broker','relay']
@@ -14,7 +45,15 @@
       ansible.builtin.assert:
         that:
           - access_release is match('^[0-9a-f]{40}$')
-          - access_manifest.keys() | sort == ['conversation.py','isolated_service.py','transport.py']
+          - >-
+            access_manifest.keys() | sort ==
+            ((['calendar_transport.py'] if calendar_managed | default(false) else [])
+            + ['conversation.py','isolated_service.py','transport.py'])
+          - >-
+            not calendar_managed | default(false) or
+            (access_release == pinned.access_release and access_manifest == pinned.access_manifest)
+      vars:
+        pinned: "{{ lookup('file', role_path ~ '/../../vars/clyde-calendar.json') | from_json }}"
     - name: Compare SHA-256 before transfer
       ansible.builtin.stat:
         path: "/var/lib/abbey/clyde/{{ access_release }}/{{ item }}"
@@ -59,6 +98,12 @@
         mode: '0644'
       loop: "{{ access_manifest.keys() | list }}"
 
+    - name: Remove calendar module when restoring the legacy package
+      ansible.builtin.file:
+        path: "/usr/local/libexec/clyde-{{ access_action }}/calendar_transport.py"
+        state: absent
+      when: not calendar_managed | default(false)
+
 - ansible.builtin.include_tasks: relay.yml
   when: access_action == 'relay'
 
@@ -80,4 +125,24 @@
   when: access_action in ['start','stop']
 
 - ansible.builtin.include_tasks: route.yml
-  when: access_action in ['open','close','calendar-open','calendar-close']
+  when: access_action in ['open','close','calendar-open','calendar-close','calendar-enable','calendar-disable']
+
+- name: Check calendar socket health without withdrawing ordinary service
+  when: access_action == 'calendar-status'
+  vars:
+    owner: "{{ 'clyde-broker' if inventory_hostname == 'glass-onion' else 'clyde-voice' }}"
+    peer_group: "{{ 'www-data' if inventory_hostname == 'glass-onion' else 'clyde-relay' }}"
+  block:
+    - name: Allow the worker permit window to drain
+      ansible.builtin.wait_for:
+        path: "/run/{{ owner }}/calendar.sock"
+        timeout: 15
+      check_mode: false
+    - name: Verify ordinary and calendar socket identities
+      ansible.builtin.stat:
+        path: "/run/{{ owner }}/{{ item }}.sock"
+      loop: [request, calendar]
+      register: checked_socket
+      failed_when: >-
+        not checked_socket.stat.issock | default(false) or checked_socket.stat.mode != '0660'
+        or checked_socket.stat.pw_name != owner or checked_socket.stat.gr_name != peer_group

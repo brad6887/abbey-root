@@ -61,7 +61,8 @@
     - name: Admit only the appliance for the fixed operation
       ansible.builtin.copy:
         dest: /var/lib/clyde-relay/.ssh/authorized_keys
-        content: 'restrict,from="{{ hostvars["glass-onion"].ansible_host }}",command="clyde-voice-v1" {{ broker_public }}'
+        content: >-
+          {{ both_grants if calendar_managed | default(false) else voice_grant }}
         owner: root
         group: clyde-relay
         mode: '0640'

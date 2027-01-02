@@ -17,9 +17,33 @@
     use_netrc: false
     follow_redirects: none
     timeout: 2
+  when: not managed_switch
   register: calendar_head
   until: >-
     calendar_head.status == 200 and
     calendar_head.x_clyde_calendar | default('') == expected_calendar
   retries: 4
   delay: 1
+
+# A nonempty challenge or a turn without a nonce is rejected before admission.
+- name: Verify managed dispatch without creating challenges or requesting data
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:8080/api/clyde/{{ item.1 }}"
+    method: POST
+    headers:
+      Origin: http://127.0.0.1:8080
+      Sec-Fetch-Site: same-origin
+      Content-Type: application/json
+      X-Clyde: "{{ item.0 }}"
+    body: '{}'
+    status_code: "{{ 400 if item.0 == 'talk' or expected_calendar else 403 }}"
+    use_proxy: false
+    use_netrc: false
+    follow_redirects: none
+    timeout: 3
+  loop: "{{ ['talk','calendar'] | product(['challenge','turn']) | list }}"
+  register: managed_probe
+  until: managed_probe is succeeded
+  retries: 3
+  delay: 1
+  when: managed_switch

@@ -5,7 +5,17 @@ umask 077
 test "$(hostname -s)" = ubuntu-dev01
 app=/home/bcooke/git/glass-onion
 export VITE_CLYDE_MANAGED=0
+test "$#" -le 4
+calendar=false
 case "${3:-}" in
+  --managed-calendar)
+    calendar=true
+    export VITE_CLYDE_MANAGED=1
+    export VITE_CALENDAR_PUBLIC_KEY=${4:?public signing key in lowercase hex}
+    [[ $VITE_CALENDAR_PUBLIC_KEY =~ ^[0-9a-f]{64}$ ]]
+    pin=$(dirname "$0")/../../ansible/vars/clyde-calendar.json
+    test "$1" = "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["voice_release"])' "$pin")"
+    ;;
   --managed-clyde) export VITE_CLYDE_MANAGED=1 ;;
   '') ;;
   *) exit 2 ;;
@@ -29,10 +39,32 @@ trap 'rm -rf -- "$tmp"' EXIT
 git -C "$app" archive "$rev" | tar -xC "$tmp"
 cd "$tmp"
 ln -s "$browsers" app/.playwright
-scripts/npm ci --no-audit --no-fund
+if "$calendar" && [[ ${CALENDAR_OFFLINE_TEST:-} == 1 ]]; then
+  # Exercise packaging offline without creating a deployable release.
+  cp -a "$app/app/node_modules" app/
+else
+  scripts/npm ci --no-audit --no-fund
+fi
 scripts/npm run typecheck
 scripts/npm run lint
 scripts/npm test -- --maxWorkers=1
-scripts/npm run test:browser -- --workers=1
-scripts/npm run build
+if "$calendar"; then
+  export LD_LIBRARY_PATH="$browsers/libs/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  VITE_CLYDE_MANAGED=0 scripts/npm exec --offline -- playwright test -c playwright.calendar.config.ts
+  scripts/npm exec --offline -- vite build --mode calendar-managed
+  python3 - <<'PYTHON'
+import os
+from pathlib import Path
+js = b''.join(p.read_bytes() for p in Path('app/dist/assets').glob('*.js'))
+required = [os.environ['VITE_CALENDAR_PUBLIC_KEY'].encode(), b'calendar.tomorrow.v1',
+            b'/api/calendar', b'Ask Clyde about tomorrow', b'/api/clyde/']
+forbidden = [b'/fixtures/calendar.json', b'Synthetic calendar ', b'Live calendar ', b'/clyde-calendar/']
+if not all(token in js for token in required) or any(token in js for token in forbidden):
+    raise SystemExit('Unexpected calendar build')
+PYTHON
+  if [[ ${CALENDAR_OFFLINE_TEST:-} == 1 ]]; then out="$tmp"; fi
+else
+  scripts/npm run test:browser -- --workers=1
+  scripts/npm run build
+fi
 python3 -B "$tool" pack "$out" "$rev"

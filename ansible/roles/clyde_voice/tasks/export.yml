@@ -7,7 +7,14 @@
       - >-
         voice_manifest.keys() | sort ==
         (['conversation.py','isolated_service.py','model_turn.py','piper_audio.py','transport.py']
+        + (['calendar_transport.py'] if calendar_managed | default(false) else [])
         + (['project_bundle.py','project_text.py'] if voice_projects | default(false) else [])) | sort
+      - (calendar_managed | default(false)) is boolean
+      - >-
+        not calendar_managed | default(false) or
+        (voice_release == pinned.voice_release and voice_manifest == pinned.voice_manifest)
+  vars:
+    pinned: "{{ lookup('file', role_path ~ '/../../vars/clyde-calendar.json') | from_json }}"
 
 - name: Inspect the approved controller files
   ansible.builtin.stat:
@@ -42,3 +49,9 @@
     state: absent
   loop: [project_bundle.py, project_text.py]
   when: not (voice_projects | default(false))
+
+- name: Remove calendar module on a withdrawn legacy install
+  ansible.builtin.file:
+    path: /opt/clyde/voice/calendar_transport.py
+    state: absent
+  when: not calendar_managed | default(false)

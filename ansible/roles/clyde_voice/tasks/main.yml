@@ -22,6 +22,18 @@
 - name: Provision disabled worker only
   when: voice_action == 'install'
   block:
+    - name: Require the approved signing pin
+      ansible.builtin.assert:
+        that:
+          - calendar_pin is match('^[0-9a-f]{64}\Z')
+      when: calendar_managed | default(false)
+    - name: Check the worker signing identity before installing calendar code
+      ansible.builtin.script:
+        cmd: "{{ role_path }}/../clyde_access/files/calendar_keys.py worker verify {{ calendar_pin }}"
+        executable: /usr/bin/python3 -IB
+      when: calendar_managed | default(false)
+      changed_when: false
+      check_mode: false
     - ansible.builtin.import_tasks: export.yml
     - ansible.builtin.import_tasks: hosts.yml
     - ansible.builtin.import_tasks: provision.yml

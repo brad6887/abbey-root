@@ -1,5 +1,8 @@
 # Clyde calendar kiosk routing and rollback
 
+For the ordinary Tomorrow control use [managed calendar deployment](clyde-calendar-managed.md).
+The following procedure is for the temporary rehearsal only.
+
 The optional calendar page lives at `/clyde-calendar/` on the ordinary
 kiosk origin. Keeping the trailing slash matters. The existing portal
 release, root page, saved dashboard settings and reader remain in place.

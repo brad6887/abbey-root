@@ -194,6 +194,10 @@ Require an independent cleanup path even if the guest test exits early.
 
 ## Managed appliance admission and rollback
 
+For the combined installation use [managed calendar deployment](clyde-calendar-managed.md).
+Its pinned manifests include the calendar transport. Withdraw the calendar
+route and grant separately before a full voice shutdown.
+
 Use the private 4,001-file bundle approved for household use on December 29.
 Compare with the digest in Glass Onion’s CLYDE_VOICE.md, Alan production gate.
 Use the frozen Qwen profile (thinking off, 160 tokens). Confirm the installed

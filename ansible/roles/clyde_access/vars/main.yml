@@ -1,0 +1,6 @@
+---
+voice_grant: 'restrict,from="{{ hostvars["glass-onion"].ansible_host }}",command="clyde-voice-v1" {{ broker_public }}'
+calendar_grant: 'restrict,from="{{ hostvars["glass-onion"].ansible_host }}",command="clyde-calendar-v1" {{ calendar_public }}'
+both_grants: |-
+  {{ voice_grant }}
+  {{ calendar_grant }}

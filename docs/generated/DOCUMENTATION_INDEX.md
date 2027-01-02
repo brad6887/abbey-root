@@ -39,6 +39,7 @@ domain-specific collections with dedicated discovery workflows.
 - [Ai Decision Framework](../planning/AI_DECISION_FRAMEWORK.md)
 - [AI News and Technology Review](../planning/AI_NEWS.md)
 - [Bake002 Publishing Workflow Implementation Plan](../planning/BAKE002_IMPLEMENTATION_PLAN.md)
+- [Persistent Clyde calendar integration](../planning/CLYDE_CALENDAR_INTEGRATION.md)
 
 ## Framework
 
@@ -88,6 +89,8 @@ domain-specific collections with dedicated discovery workflows.
 
 ## Runbooks
 
+- [Clyde calendar kiosk routing and rollback](../runbooks/clyde-calendar-routing.md)
+- [Clyde calendar synthetic rehearsal](../runbooks/clyde-calendar-synthetic.md)
 - [Clyde dialogue provisioning candidate](../runbooks/clyde-dialogue.md)
 - [Contributor Workflow](../runbooks/CONTRIBUTOR_WORKFLOW.md)
 - [Fact-Locked Voice Application](../runbooks/VOICE_APPLICATION.md)
@@ -96,6 +99,7 @@ domain-specific collections with dedicated discovery workflows.
 - [Glass Onion deployment and recovery](../runbooks/glass-onion.md)
 - [Glass Onion display operations](../runbooks/glass-onion-display.md)
 - [Glass Onion kiosk operations](../runbooks/glass-onion-kiosk.md)
+- [Managed Clyde calendar deployment and recovery](../runbooks/clyde-calendar-managed.md)
 - [Monthly Linux Patching](../runbooks/linux-monthly-patching.md)
 - [Network identity onboarding](../runbooks/network-identity-onboarding.md)
 - [Network Interface Migration](../runbooks/network-interface-migration.md)

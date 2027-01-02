@@ -6,7 +6,14 @@
       - >-
         voice_manifest.keys() | sort ==
         (['conversation.py','isolated_service.py','model_turn.py','piper_audio.py','transport.py']
+        + (['calendar_transport.py'] if calendar_managed | default(false) else [])
         + (['project_bundle.py','project_text.py'] if voice_projects | default(false) else [])) | sort
+      - (calendar_managed | default(false)) is boolean
+      - >-
+        not calendar_managed | default(false) or
+        (voice_release == pinned.voice_release and voice_manifest == pinned.voice_manifest)
+  vars:
+    pinned: "{{ lookup('file', role_path ~ '/../../vars/clyde-calendar.json') | from_json }}"
 
 - name: Verify separately provisioned read-only worker release
   ansible.builtin.stat:

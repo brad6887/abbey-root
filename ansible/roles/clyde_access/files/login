@@ -7,10 +7,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from isolated_service import adapter
 
-if (sys.argv[1:] != ['-c', 'clyde-voice-v1'] or
+if (sys.argv[1:] not in (['-c', 'clyde-voice-v1'], ['-c', 'clyde-calendar-v1']) or
+        os.environ.get('SSH_ORIGINAL_COMMAND') != sys.argv[2] or
         any(os.environ.get(k) for k in ('SSH_TTY','SSH_AUTH_SOCK','DISPLAY'))):
     sys.exit(1)
 try:
-    asyncio.run(adapter('voice', Path('/run/clyde-relay'), '/run/clyde-voice/request.sock'))
+    if sys.argv[2] == 'clyde-calendar-v1':
+        import pwd
+        from calendar_transport import adapter as calendar_adapter
+        asyncio.run(calendar_adapter('/run/clyde-voice/calendar.sock', pwd.getpwnam('clyde-voice').pw_uid))
+    else:
+        asyncio.run(adapter('voice', Path('/run/clyde-relay'), '/run/clyde-voice/request.sock'))
 except Exception:
     sys.exit(1)

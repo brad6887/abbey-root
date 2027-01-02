@@ -1,6 +1,6 @@
 # Abbey Root Project Status
 
-Last Updated: 2026-12-30
+Last Updated: 2027-01-01
 
 ---
 
@@ -109,6 +109,11 @@ Completed
 - The [Calendar reader](../runbooks/glass-onion-calendar.md) is operational.
   Brad [accepted the live calendar](../session-updates/2026-12-27-calendar-deployment.md#physical-acceptance)
   on the production kiosk on December 27, 2026.
+- The [Clyde calendar rehearsal](../session-updates/2027-01-01-clyde-calendar-live.md)
+  recorded two signed text answers from one live reading and verified
+  withdrawal. The [managed integration](../session-updates/2027-01-01-clyde-calendar-managed.md)
+  passed offline checks. [Deployment and installed Firefox acceptance](../runbooks/clyde-calendar-managed.md)
+  await approval under Silent Running.
 - [Commute operations](../runbooks/glass-onion-commute.md) manage the deployed
   service, protected configuration, credential delivery and appliance ledger.
   Both profiles passed commissioning. Routine acquisition and physical

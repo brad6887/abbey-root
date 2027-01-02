@@ -25,5 +25,8 @@
         and getent_passwd['clyde-voice'][2] == getent_group['clyde-voice'][1]
         and getent_group['clyde-voice'][2] == ''
         and voice_unit.stat.isreg and voice_unit.stat.uid == 0 and voice_unit.stat.mode == '0644'
-        and voice_unit.stat.checksum == (lookup('file', role_path ~ '/files/clyde-voice.service', rstrip=false) | hash('sha256')))
+        and voice_unit.stat.checksum in [voice_base_unit | hash('sha256'), voice_calendar_unit | hash('sha256')])
+      - >-
+        voice_action not in ['activate','audit'] or
+        voice_unit.stat.checksum == voice_selected_unit | hash('sha256')
       - voice_action in ['install','remove'] or voice_unit.stat.exists
